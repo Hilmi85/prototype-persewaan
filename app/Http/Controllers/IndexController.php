@@ -39,11 +39,11 @@ class IndexController extends Controller
             ->orderBy('cat_name')
             ->get();
 
-        $items = Item::with(['category', 'itemVariants'])
+        $query = Item::with(['category', 'itemVariants'])
             ->where('is_active', true)
             ->where('item_type', 'baju_adat')
             ->when($request->filled('keyword'), function ($query) use ($request) {
-                $keyword = $request->keyword;
+                $keyword = trim($request->keyword);
 
                 $query->where(function ($subQuery) use ($keyword) {
                     $subQuery->where('name', 'like', "%{$keyword}%")
@@ -63,11 +63,22 @@ class IndexController extends Controller
                         ->orWhere('gender', 'Unisex')
                         ->orWhereNull('gender');
                 });
-            })
-            ->latest()
-            ->get();
+            });
 
-        $catalogGroups = $items
+        match ($request->input('sort')) {
+            'price_low' => $query->orderBy('price'),
+            'price_high' => $query->orderByDesc('price'),
+            'name_asc' => $query->orderBy('name'),
+            default => $query->latest(),
+        };
+
+        $items = $query
+            ->paginate(12)
+            ->withQueryString();
+
+        $rawItems = collect($items->items());
+
+        $catalogGroups = $rawItems
             ->groupBy(function ($item) {
                 return $item->category->cat_name
                     ?? ($item->adat_category ? 'Baju Adat ' . $item->adat_category : 'Baju Adat Lainnya');
@@ -81,7 +92,7 @@ class IndexController extends Controller
             })
             ->values();
 
-        $totalItems = $items->count();
+        $totalItems = $items->total();
 
         return view('customer.catalog', compact('items', 'categories', 'catalogGroups', 'totalItems'));
     }
@@ -95,11 +106,11 @@ class IndexController extends Controller
             ->orderBy('cat_name')
             ->get();
 
-        $items = Item::with(['category', 'itemVariants'])
+        $query = Item::with(['category', 'itemVariants'])
             ->where('is_active', true)
             ->where('item_type', 'aksesoris')
             ->when($request->filled('keyword'), function ($query) use ($request) {
-                $keyword = $request->keyword;
+                $keyword = trim($request->keyword);
 
                 $query->where(function ($subQuery) use ($keyword) {
                     $subQuery->where('name', 'like', "%{$keyword}%")
@@ -109,9 +120,18 @@ class IndexController extends Controller
             })
             ->when($request->filled('category_id'), function ($query) use ($request) {
                 $query->where('category_id', $request->category_id);
-            })
-            ->latest()
-            ->get();
+            });
+
+        match ($request->input('sort')) {
+            'price_low' => $query->orderBy('price'),
+            'price_high' => $query->orderByDesc('price'),
+            'name_asc' => $query->orderBy('name'),
+            default => $query->latest(),
+        };
+
+        $items = $query
+            ->paginate(12)
+            ->withQueryString();
 
         return view('customer.aksesoris', compact('items', 'categories'));
     }

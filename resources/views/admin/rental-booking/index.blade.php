@@ -132,6 +132,56 @@
         </div>
     </div>
 
+    <div class="card border mb-4">
+        <div class="card-body">
+            <form action="{{ route('rental-bookings.index') }}" method="GET">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label">Cari</label>
+                        <input type="text"
+                            name="search"
+                            class="form-control"
+                            value="{{ request('search') }}"
+                            placeholder="Kode booking / order / customer / HP">
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label">Status Booking</label>
+                        <select name="booking_status" class="form-select">
+                            <option value="">Semua</option>
+                            <option value="pending" {{ request('booking_status') == 'pending' ? 'selected' : '' }}>Pending</option>
+                            <option value="scheduled" {{ request('booking_status') == 'scheduled' ? 'selected' : '' }}>Scheduled</option>
+                            <option value="rescheduled" {{ request('booking_status') == 'rescheduled' ? 'selected' : '' }}>Rescheduled</option>
+                            <option value="picked_up" {{ request('booking_status') == 'picked_up' ? 'selected' : '' }}>Barang Diambil</option>
+                            <option value="done" {{ request('booking_status') == 'done' ? 'selected' : '' }}>Done</option>
+                            <option value="returned" {{ request('booking_status') == 'returned' ? 'selected' : '' }}>Returned</option>
+                            <option value="cancelled" {{ request('booking_status') == 'cancelled' ? 'selected' : '' }}>Cancelled</option>
+                            <option value="late" {{ request('booking_status') == 'late' ? 'selected' : '' }}>Terlambat</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label">Periode Sewa</label>
+                        <div class="input-group">
+                            <input type="date" name="date_from" class="form-control" value="{{ request('date_from') }}">
+                            <input type="date" name="date_to" class="form-control" value="{{ request('date_to') }}">
+                        </div>
+                    </div>
+
+                    <div class="col-md-2 d-flex gap-2">
+                        <button type="submit" class="btn btn-primary w-100">
+                            <i class="bi bi-search me-1"></i>Filter
+                        </button>
+
+                        <a href="{{ route('rental-bookings.index') }}" class="btn btn-light">
+                            Reset
+                        </a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <div class="card">
         <div class="card-header">
             <h4 class="card-title mb-1">Daftar Booking</h4>
@@ -211,7 +261,7 @@
                             @endphp
 
                             <tr>
-                                <td>{{ $index + 1 }}</td>
+                                <td>{{ $bookings->firstItem() + $index }}</td>
 
                                 <td>
                                     <div class="fw-semibold">
@@ -382,6 +432,12 @@
                     </tbody>
                 </table>
             </div>
+
+            @if($bookings->hasPages())
+                <div class="mt-3">
+                    {{ $bookings->links() }}
+                </div>
+            @endif
 
             @foreach($bookings as $booking)
                 @php

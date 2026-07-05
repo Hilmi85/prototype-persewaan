@@ -16,6 +16,7 @@ use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\RecommendationController;
 use App\Http\Controllers\RecommendationRuleController;
 use App\Http\Controllers\RentalBookingController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RiasController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\UserController;
@@ -78,6 +79,8 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
 
     Route::resource('items', ItemController::class)->except(['show']);
     Route::post('/items/{item}/toggle-status', [ItemController::class, 'updateStatus'])->name('items.updateStatus');
+
+    Route::get('/item-variants/stock/history', [ItemVariantController::class, 'stockHistory'])->name('item-variants.stockHistory');
     Route::resource('item-variants', ItemVariantController::class)->except(['show']);
     Route::patch('/item-variants/{itemVariant}/stock', [ItemVariantController::class, 'updateStock'])->name('item-variants.updateStock');
 
@@ -92,6 +95,11 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
 
     Route::patch('/rental-bookings/{rentalBooking}/return', [RentalBookingController::class, 'returnItems'])->name('rental-bookings.return');
     Route::resource('rental-bookings', RentalBookingController::class)->except(['show']);
+
+    Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+    Route::get('/reports/transactions/pdf', [ReportController::class, 'transactionsPdf'])->name('reports.transactions.pdf');
+    Route::get('/reports/rentals/pdf', [ReportController::class, 'rentalsPdf'])->name('reports.rentals.pdf');
+    Route::get('/reports/returns/pdf', [ReportController::class, 'returnsPdf'])->name('reports.returns.pdf');
 
     Route::resource('payments', PaymentController::class)->except(['show']);
 });

@@ -21,15 +21,16 @@ class RecommendationController extends Controller
         $validated = $request->validate([
             'jenis_acara' => 'required|string|max:255',
             'kategori_adat' => 'required|string|max:255',
-            'gender' => 'required|in:Laki-laki,Perempuan,Unisex',
-            'butuh_rias' => 'required|boolean',
-            'budget' => 'required|in:Rendah,Sedang,Tinggi',
+            'gender' => 'required|string|max:255',
+            'butuh_rias' => 'required',
+            'budget' => 'required|string|max:255',
         ]);
 
-        $result = $this->recommendationService->findRecommendation($validated);
+        $criteria = $this->recommendationService->normalizeCriteria($validated);
+        $result = $this->recommendationService->findRecommendation($criteria);
 
         return view('customer.recommendation-result', array_merge($result, [
-            'criteria' => $validated,
+            'criteria' => $criteria,
         ]));
     }
 }

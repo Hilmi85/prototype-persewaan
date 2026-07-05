@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\Payment;
-use App\Services\StockService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -12,13 +11,51 @@ use Illuminate\Support\Str;
 
 class PaymentController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $payments = Payment::with(['order.user'])
-            ->latest()
-            ->get();
+        $filters = $request->only([
+            'search',
+            'method',
+            'payment_status',
+            'date_from',
+            'date_to',
+        ]);
 
-        return view('admin.payment.index', compact('payments'));
+        $payments = Payment::query()
+            ->with(['order.user'])
+            ->when($filters['search'] ?? null, function ($query, $search) {
+                $search = trim($search);
+
+                $query->where(function ($q) use ($search) {
+                    $q->where('payment_code', 'like', "%{$search}%")
+                        ->orWhere('transaction_ref', 'like', "%{$search}%")
+                        ->orWhereHas('order', function ($orderQuery) use ($search) {
+                            $orderQuery->where('order_code', 'like', "%{$search}%")
+                                ->orWhereHas('user', function ($userQuery) use ($search) {
+                                    $userQuery->where('fullname', 'like', "%{$search}%")
+                                        ->orWhere('phone', 'like', "%{$search}%")
+                                        ->orWhere('email', 'like', "%{$search}%");
+                                });
+                        });
+                });
+            })
+            ->when($filters['method'] ?? null, function ($query, $method) {
+                $query->where('method', $method);
+            })
+            ->when($filters['payment_status'] ?? null, function ($query, $status) {
+                $query->where('payment_status', $status);
+            })
+            ->when($filters['date_from'] ?? null, function ($query, $date) {
+                $query->whereDate('created_at', '>=', $date);
+            })
+            ->when($filters['date_to'] ?? null, function ($query, $date) {
+                $query->whereDate('created_at', '<=', $date);
+            })
+            ->latest()
+            ->paginate(10)
+            ->withQueryString();
+
+        return view('admin.payment.index', compact('payments', 'filters'));
     }
 
     public function create()
@@ -48,7 +85,7 @@ class PaymentController extends Controller
 
         return redirect()
             ->route('payments.index')
-            ->with('success', 'Data pembayaran berhasil ditambahkan.');
+            ->with('success', 'Data pembayaran berhasil ditambahkan. Status order dan booking terkait sudah diselaraskan.');
     }
 
     public function edit(Payment $payment)
@@ -80,7 +117,7 @@ class PaymentController extends Controller
 
         return redirect()
             ->route('payments.index')
-            ->with('success', 'Data pembayaran berhasil diperbarui.');
+            ->with('success', 'Data pembayaran berhasil diperbarui. Status order dan booking terkait sudah diselaraskan.');
     }
 
     public function destroy(Payment $payment)
@@ -210,7 +247,7 @@ class PaymentController extends Controller
             }
 
             $newStatus = match ($payment->payment_status) {
-                'paid' => 'confirmed',
+                'paid' => $this->nextPaidOrderStatus($order->status),
                 'failed', 'expired', 'refunded' => 'cancelled',
                 default => $order->status,
             };
@@ -219,6 +256,10 @@ class PaymentController extends Controller
                 $order->update([
                     'status' => $newStatus,
                 ]);
+            }
+
+            if ($payment->payment_status === 'paid') {
+                $this->syncBookingsForPaidOrder($order);
             }
 
             if (in_array($payment->payment_status, ['failed', 'expired', 'refunded'], true)) {
@@ -231,6 +272,26 @@ class PaymentController extends Controller
                 }
             }
         });
+    }
+
+    private function nextPaidOrderStatus(string $currentStatus): string
+    {
+        if (in_array($currentStatus, ['booked', 'in_progress', 'completed'], true)) {
+            return $currentStatus;
+        }
+
+        return 'confirmed';
+    }
+
+    private function syncBookingsForPaidOrder(Order $order): void
+    {
+        foreach ($order->rentalBookings as $booking) {
+            if (in_array($booking->booking_status, ['pending', 'rescheduled'], true)) {
+                $booking->update([
+                    'booking_status' => 'scheduled',
+                ]);
+            }
+        }
     }
 
     private function generatePaymentCode(): string

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ItemVariant;
 use App\Models\Order;
 use App\Models\RentalBooking;
+use App\Models\StockMovement;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -15,30 +16,74 @@ use Illuminate\Validation\ValidationException;
 
 class RentalBookingController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $bookings = RentalBooking::with([
+        $filters = $request->only([
+            'search',
+            'booking_status',
+            'date_from',
+            'date_to',
+        ]);
+
+        $baseQuery = RentalBooking::query()
+            ->with([
                 'order.user',
                 'order.orderItems.item',
                 'order.orderItems.orderItemVariants.itemVariant.item',
                 'returnedBy',
             ])
-            ->latest()
-            ->get();
+            ->when($filters['search'] ?? null, function ($query, $search) {
+                $search = trim($search);
+
+                $query->where(function ($q) use ($search) {
+                    $q->where('booking_code', 'like', "%{$search}%")
+                        ->orWhere('event_type', 'like', "%{$search}%")
+                        ->orWhereHas('order', function ($orderQuery) use ($search) {
+                            $orderQuery->where('order_code', 'like', "%{$search}%")
+                                ->orWhereHas('user', function ($userQuery) use ($search) {
+                                    $userQuery->where('fullname', 'like', "%{$search}%")
+                                        ->orWhere('phone', 'like', "%{$search}%")
+                                        ->orWhere('email', 'like', "%{$search}%");
+                                });
+                        });
+                });
+            })
+            ->when($filters['booking_status'] ?? null, function ($query, $status) {
+                if ($status === 'late') {
+                    $query->whereNull('returned_at')
+                        ->whereNotIn('booking_status', ['returned', 'cancelled'])
+                        ->whereDate('rental_end', '<', now()->toDateString());
+                } else {
+                    $query->where('booking_status', $status);
+                }
+            })
+            ->when($filters['date_from'] ?? null, function ($query, $date) {
+                $query->whereDate('rental_start', '>=', $date);
+            })
+            ->when($filters['date_to'] ?? null, function ($query, $date) {
+                $query->whereDate('rental_end', '<=', $date);
+            });
+
+        $summaryRows = (clone $baseQuery)->get();
 
         $returnSummary = [
-            'total' => $bookings->count(),
-            'active' => $bookings->whereNotIn('booking_status', ['returned', 'cancelled'])->count(),
-            'late' => $bookings->filter(function ($booking) {
+            'total' => $summaryRows->count(),
+            'active' => $summaryRows->whereNotIn('booking_status', ['returned', 'cancelled'])->count(),
+            'late' => $summaryRows->filter(function ($booking) {
                 return !$booking->returned_at
                     && $booking->rental_end
                     && $booking->rental_end->lt(now()->startOfDay())
                     && !in_array($booking->booking_status, ['returned', 'cancelled'], true);
             })->count(),
-            'returned' => $bookings->where('booking_status', 'returned')->count(),
+            'returned' => $summaryRows->where('booking_status', 'returned')->count(),
         ];
 
-        return view('admin.rental-booking.index', compact('bookings', 'returnSummary'));
+        $bookings = $baseQuery
+            ->latest()
+            ->paginate(10)
+            ->withQueryString();
+
+        return view('admin.rental-booking.index', compact('bookings', 'returnSummary', 'filters'));
     }
 
     public function create()
@@ -58,11 +103,13 @@ class RentalBookingController extends Controller
             $validated['booking_code'] = $this->generateBookingCode();
         }
 
-        RentalBooking::create($validated);
+        $booking = RentalBooking::create($validated);
+
+        $this->syncOrderFromBooking($booking->fresh('order')->order);
 
         return redirect()
             ->route('rental-bookings.index')
-            ->with('success', 'Booking berhasil ditambahkan.');
+            ->with('success', 'Booking berhasil ditambahkan dan status order sudah diselaraskan.');
     }
 
     public function edit(RentalBooking $rentalBooking)
@@ -80,9 +127,6 @@ class RentalBookingController extends Controller
     {
         $validated = $this->validateBooking($request, $rentalBooking);
 
-        /*
-         * Saat admin hanya update status, data tanggal dari customer jangan sampai hilang.
-         */
         foreach (['rental_start', 'rental_end', 'event_date', 'fitting_date', 'makeup_date'] as $dateField) {
             if (!$request->filled($dateField)) {
                 $validated[$dateField] = $rentalBooking->{$dateField}
@@ -94,27 +138,26 @@ class RentalBookingController extends Controller
         $oldStatus = $rentalBooking->booking_status;
         $newStatus = $validated['booking_status'];
 
-        $rentalBooking->update($validated);
+        DB::transaction(function () use ($rentalBooking, $validated, $oldStatus, $newStatus) {
+            $rentalBooking->update($validated);
 
-        /*
-         * Jika admin memilih status Returned dari halaman edit,
-         * sistem tetap memproses pengembalian dengan kondisi default baik.
-         * Untuk input lengkap, gunakan tombol Pengembalian di halaman Data Booking.
-         */
-        if ($oldStatus !== 'returned' && $newStatus === 'returned') {
-            $this->processReturn($rentalBooking->fresh(), [
-                'returned_at' => now(),
-                'return_condition' => 'baik',
-                'return_stock_action' => 'restore_available',
-                'late_fee' => 0,
-                'damage_fee' => 0,
-                'return_notes' => $validated['notes'] ?? null,
-            ]);
-        }
+            if ($oldStatus !== 'returned' && $newStatus === 'returned') {
+                $this->processReturn($rentalBooking->fresh(), [
+                    'returned_at' => now(),
+                    'return_condition' => 'baik',
+                    'return_stock_action' => 'restore_available',
+                    'late_fee' => 0,
+                    'damage_fee' => 0,
+                    'return_notes' => $validated['notes'] ?? null,
+                ]);
+            } else {
+                $this->syncOrderFromBooking($rentalBooking->fresh('order')->order);
+            }
+        });
 
         return redirect()
             ->route('rental-bookings.index')
-            ->with('success', 'Booking berhasil diperbarui.');
+            ->with('success', 'Booking berhasil diperbarui dan status order sudah diselaraskan.');
     }
 
     public function returnItems(Request $request, RentalBooking $rentalBooking)
@@ -135,16 +178,20 @@ class RentalBookingController extends Controller
 
         return redirect()
             ->route('rental-bookings.index')
-            ->with('success', 'Pengembalian barang berhasil diproses dan stok sudah diperbarui.');
+            ->with('success', 'Pengembalian barang berhasil diproses, stok diperbarui, dan order sudah diselesaikan.');
     }
 
     public function destroy(RentalBooking $rentalBooking)
     {
+        $order = $rentalBooking->order;
+
         $rentalBooking->delete();
+
+        $this->syncOrderFromBooking($order);
 
         return redirect()
             ->route('rental-bookings.index')
-            ->with('success', 'Booking berhasil dihapus.');
+            ->with('success', 'Booking berhasil dihapus dan status order sudah diselaraskan.');
     }
 
     private function processReturn(RentalBooking $rentalBooking, array $data): void
@@ -182,42 +229,59 @@ class RentalBookingController extends Controller
                 }
 
                 $qty = (int) $row['qty'];
-                $currentTotal = (int) $variant->stock;
-                $currentAvailable = (int) $variant->available_stock;
 
-                /*
-                 * restore_available:
-                 * Barang kembali normal, stok tersedia naik lagi.
-                 */
+                $stockBefore = (int) $variant->stock;
+                $availableBefore = (int) $variant->available_stock;
+
+                $movementType = match ($returnStockAction) {
+                    'restore_available' => 'return_restore_available',
+                    'hold_unavailable' => 'return_hold_unavailable',
+                    'reduce_total' => 'return_reduce_total',
+                    default => 'return_update',
+                };
+
+                $movementNote = trim(
+                    'Pengembalian booking ' . $booking->booking_code .
+                    '. Kondisi: ' . ($data['return_condition'] ?? '-') .
+                    '. ' . ($data['return_notes'] ?? '')
+                );
+
                 if ($returnStockAction === 'restore_available') {
                     $variant->update([
-                        'available_stock' => min($currentTotal, $currentAvailable + $qty),
+                        'available_stock' => min($stockBefore, $availableBefore + $qty),
                     ]);
                 }
 
-                /*
-                 * hold_unavailable:
-                 * Barang kembali tetapi belum bisa disewakan lagi,
-                 * misalnya perlu laundry/perbaikan.
-                 */
                 if ($returnStockAction === 'hold_unavailable') {
                     $variant->update([
-                        'available_stock' => min($currentTotal, $currentAvailable),
+                        'available_stock' => min($stockBefore, $availableBefore),
                     ]);
                 }
 
-                /*
-                 * reduce_total:
-                 * Barang hilang/rusak berat, stok fisik dikurangi.
-                 */
                 if ($returnStockAction === 'reduce_total') {
-                    $newTotal = max(0, $currentTotal - $qty);
+                    $newTotal = max(0, $stockBefore - $qty);
 
                     $variant->update([
                         'stock' => $newTotal,
-                        'available_stock' => min($newTotal, $currentAvailable),
+                        'available_stock' => min($newTotal, $availableBefore),
                     ]);
                 }
+
+                $variant->refresh();
+
+                StockMovement::create([
+                    'item_variant_id' => $variant->id,
+                    'order_id' => $booking->order_id,
+                    'rental_booking_id' => $booking->id,
+                    'user_id' => Auth::id(),
+                    'movement_type' => $movementType,
+                    'quantity' => $qty,
+                    'stock_before' => $stockBefore,
+                    'stock_after' => (int) $variant->stock,
+                    'available_before' => $availableBefore,
+                    'available_after' => (int) $variant->available_stock,
+                    'notes' => $movementNote,
+                ]);
             }
 
             $lateDays = 0;
@@ -253,6 +317,52 @@ class RentalBookingController extends Controller
                 ]);
             }
         });
+    }
+
+    private function syncOrderFromBooking(?Order $order): void
+    {
+        if (!$order) {
+            return;
+        }
+
+        $order->loadMissing(['rentalBookings', 'payments']);
+
+        $bookings = $order->rentalBookings;
+
+        if ($bookings->isEmpty()) {
+            return;
+        }
+
+        if ($bookings->every(fn ($booking) => $booking->booking_status === 'cancelled')) {
+            $order->update(['status' => 'cancelled']);
+            return;
+        }
+
+        if ($bookings->contains(fn ($booking) => $booking->booking_status === 'returned')) {
+            $order->update(['status' => 'completed']);
+            return;
+        }
+
+        if ($bookings->contains(fn ($booking) => $booking->booking_status === 'done')) {
+            $order->update(['status' => 'completed']);
+            return;
+        }
+
+        if ($bookings->contains(fn ($booking) => $booking->booking_status === 'picked_up')) {
+            $order->update(['status' => 'in_progress']);
+            return;
+        }
+
+        if ($bookings->contains(fn ($booking) => in_array($booking->booking_status, ['scheduled', 'rescheduled'], true))) {
+            $paid = $order->payments->contains(fn ($payment) => $payment->payment_status === 'paid');
+            $order->update(['status' => $paid ? 'booked' : 'confirmed']);
+            return;
+        }
+
+        if ($bookings->contains(fn ($booking) => $booking->booking_status === 'pending')) {
+            $paid = $order->payments->contains(fn ($payment) => $payment->payment_status === 'paid');
+            $order->update(['status' => $paid ? 'confirmed' : 'pending']);
+        }
     }
 
     private function getOrderVariantRows(RentalBooking $booking): array
@@ -301,6 +411,8 @@ class RentalBookingController extends Controller
             'pickup_method' => 'nullable|string|max:255',
             'booking_status' => 'required|in:pending,scheduled,rescheduled,picked_up,done,cancelled,returned',
             'notes' => 'nullable|string',
+        ], [
+            'rental_end.after_or_equal' => 'Tanggal selesai sewa tidak boleh sebelum tanggal mulai sewa.',
         ]);
     }
 

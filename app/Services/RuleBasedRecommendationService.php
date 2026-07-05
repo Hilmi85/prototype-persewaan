@@ -25,21 +25,43 @@ class RuleBasedRecommendationService
                     ->merge($bundles->pluck('kategori_adat'))
                     ->merge($rules->pluck('kategori_adat'))
             ),
-            'genderOptions' => collect(['Laki-laki', 'Perempuan', 'Unisex']),
-            'budgetOptions' => collect(['Rendah', 'Sedang', 'Tinggi']),
+            'genderOptions' => $this->cleanOptions(
+                collect(['Laki-laki', 'Perempuan', 'Unisex'])
+                    ->merge($bundles->pluck('gender'))
+                    ->merge($rules->pluck('gender'))
+            ),
+            'budgetOptions' => $this->cleanOptions(
+                collect(['Rendah', 'Sedang', 'Tinggi'])
+                    ->merge($bundles->pluck('budget_category'))
+                    ->merge($rules->pluck('budget'))
+            ),
         ];
+    }
+
+    public function normalizeCriteria(array $criteria): array
+    {
+        $criteria['jenis_acara'] = $this->normalizeDisplayValue($criteria['jenis_acara'] ?? null);
+        $criteria['kategori_adat'] = $this->normalizeDisplayValue($criteria['kategori_adat'] ?? null);
+        $criteria['gender'] = $this->normalizeDisplayValue($criteria['gender'] ?? null);
+        $criteria['budget'] = $this->normalizeDisplayValue($criteria['budget_category'] ?? $criteria['budget'] ?? null);
+        $criteria['butuh_rias'] = $this->normalizeBoolean($criteria['butuh_rias'] ?? false);
+
+        return $criteria;
     }
 
     public function findRecommendation(array $criteria): array
     {
-        $criteria['budget'] = $criteria['budget_category'] ?? $criteria['budget'] ?? null;
-        $criteria['butuh_rias'] = filter_var($criteria['butuh_rias'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $criteria = $this->normalizeCriteria($criteria);
 
         $selectedRule = $this->findMatchingRule($criteria);
         $bundle = $selectedRule?->bundle;
+        $matchType = $selectedRule ? 'rule' : null;
+        $matchScore = $selectedRule ? $this->ruleScore($selectedRule, $criteria) : 0;
 
         if (!$bundle) {
             $bundle = $this->findMatchingBundle($criteria);
+            $matchType = $bundle ? 'bundle' : null;
+            $matchScore = $bundle ? $this->bundleScore($bundle, $criteria) : 0;
         }
 
         if ($bundle) {
@@ -52,70 +74,165 @@ class RuleBasedRecommendationService
             ->orderBy('price')
             ->first();
 
+        if (!$bundle && $customBundle) {
+            $matchType = 'custom_fallback';
+            $matchScore = $this->bundleScore($customBundle, $criteria);
+        }
+
+        $emergencyBundle = null;
+
+        if (!$bundle && !$customBundle) {
+            $emergencyBundle = Bundle::with(['bundleItems.item.category', 'bundleItems.item.itemVariants'])
+                ->where('is_active', true)
+                ->orderBy('price')
+                ->first();
+
+            if ($emergencyBundle) {
+                $matchType = 'emergency_fallback';
+                $matchScore = $this->bundleScore($emergencyBundle, $criteria);
+            }
+        }
+
+        $displayBundle = $bundle ?? $customBundle ?? $emergencyBundle;
+
         return [
-            'bundle' => $bundle,
+            'bundle' => $bundle ?? $emergencyBundle,
             'selectedRule' => $selectedRule,
             'customBundle' => $customBundle,
-            'alternativeBundles' => $this->alternativeBundles($criteria, $bundle?->id),
-            'availabilitySummary' => $bundle ? $this->availabilitySummary($bundle) : null,
+            'alternativeBundles' => $this->alternativeBundles($criteria, $displayBundle?->id),
+            'availabilitySummary' => $displayBundle ? $this->availabilitySummary($displayBundle) : null,
+            'matchType' => $matchType,
+            'matchScore' => $matchScore,
         ];
     }
 
     public function findMatchingRule(array $criteria): ?RecommendationRule
     {
+        $criteria = $this->normalizeCriteria($criteria);
+
         return RecommendationRule::with(['bundle.bundleItems.item.category', 'bundle.bundleItems.item.itemVariants'])
             ->where('is_active', true)
             ->whereHas('bundle', fn ($query) => $query->where('is_active', true))
-            ->orderBy('priority')
-            ->orderBy('id')
             ->get()
-            ->first(fn (RecommendationRule $rule) => $this->ruleMatches($rule, $criteria));
+            ->filter(fn (RecommendationRule $rule) => $this->ruleMatches($rule, $criteria))
+            ->sort(function (RecommendationRule $a, RecommendationRule $b) use ($criteria) {
+                $priorityCompare = $a->priority <=> $b->priority;
+
+                if ($priorityCompare !== 0) {
+                    return $priorityCompare;
+                }
+
+                $scoreCompare = $this->ruleScore($b, $criteria) <=> $this->ruleScore($a, $criteria);
+
+                if ($scoreCompare !== 0) {
+                    return $scoreCompare;
+                }
+
+                return $a->id <=> $b->id;
+            })
+            ->first();
     }
 
     public function findMatchingBundle(array $criteria): ?Bundle
     {
-        return Bundle::with(['bundleItems.item.category', 'bundleItems.item.itemVariants'])
+        $criteria = $this->normalizeCriteria($criteria);
+
+        $bundles = Bundle::with(['bundleItems.item.category', 'bundleItems.item.itemVariants'])
             ->where('is_active', true)
             ->where('is_custom', false)
-            ->where(function ($query) use ($criteria) {
-                $query->where('jenis_acara', $criteria['jenis_acara'])->orWhereNull('jenis_acara');
+            ->get();
+
+        $strictBundle = $bundles
+            ->filter(fn (Bundle $bundle) => $this->bundleStrictlyMatches($bundle, $criteria))
+            ->sort(function (Bundle $a, Bundle $b) use ($criteria) {
+                $scoreCompare = $this->bundleScore($b, $criteria) <=> $this->bundleScore($a, $criteria);
+
+                if ($scoreCompare !== 0) {
+                    return $scoreCompare;
+                }
+
+                $priceCompare = (float) $a->price <=> (float) $b->price;
+
+                if ($priceCompare !== 0) {
+                    return $priceCompare;
+                }
+
+                return $a->id <=> $b->id;
             })
-            ->where(function ($query) use ($criteria) {
-                $query->where('kategori_adat', $criteria['kategori_adat'])->orWhereNull('kategori_adat');
+            ->first();
+
+        if ($strictBundle) {
+            return $strictBundle;
+        }
+
+        return $bundles
+            ->map(function (Bundle $bundle) use ($criteria) {
+                $bundle->recommendation_score = $this->bundleScore($bundle, $criteria);
+
+                return $bundle;
             })
-            ->where(function ($query) use ($criteria) {
-                $query->where('gender', $criteria['gender'])->orWhere('gender', 'Unisex')->orWhereNull('gender');
+            ->filter(fn (Bundle $bundle) => $bundle->recommendation_score > 0)
+            ->sort(function (Bundle $a, Bundle $b) {
+                $scoreCompare = $b->recommendation_score <=> $a->recommendation_score;
+
+                if ($scoreCompare !== 0) {
+                    return $scoreCompare;
+                }
+
+                $priceCompare = (float) $a->price <=> (float) $b->price;
+
+                if ($priceCompare !== 0) {
+                    return $priceCompare;
+                }
+
+                return $a->id <=> $b->id;
             })
-            ->where(function ($query) use ($criteria) {
-                $query->where('butuh_rias', (bool) $criteria['butuh_rias'])->orWhereNull('butuh_rias');
-            })
-            ->where(function ($query) use ($criteria) {
-                $query->where('budget_category', $criteria['budget'])->orWhereNull('budget_category');
-            })
-            ->orderBy('price')
             ->first();
     }
 
     public function alternativeBundles(array $criteria, ?int $excludeBundleId = null): Collection
     {
+        $criteria = $this->normalizeCriteria($criteria);
+
         return Bundle::with(['bundleItems.item.category', 'bundleItems.item.itemVariants'])
             ->where('is_active', true)
             ->when($excludeBundleId, fn ($query) => $query->where('id', '!=', $excludeBundleId))
-            ->where(function ($query) use ($criteria) {
-                $query->where('jenis_acara', $criteria['jenis_acara'] ?? null)
-                    ->orWhere('kategori_adat', $criteria['kategori_adat'] ?? null)
-                    ->orWhere('gender', $criteria['gender'] ?? null)
-                    ->orWhere('budget_category', $criteria['budget'] ?? null)
-                    ->orWhere('is_custom', true);
+            ->get()
+            ->map(function (Bundle $bundle) use ($criteria) {
+                $bundle->recommendation_score = $this->bundleScore($bundle, $criteria);
+
+                return $bundle;
             })
-            ->orderBy('is_custom')
-            ->orderBy('price')
+            ->filter(fn (Bundle $bundle) => $bundle->recommendation_score > 0 || $bundle->is_custom)
+            ->sort(function (Bundle $a, Bundle $b) {
+                $scoreCompare = $b->recommendation_score <=> $a->recommendation_score;
+
+                if ($scoreCompare !== 0) {
+                    return $scoreCompare;
+                }
+
+                $customCompare = (int) $a->is_custom <=> (int) $b->is_custom;
+
+                if ($customCompare !== 0) {
+                    return $customCompare;
+                }
+
+                $priceCompare = (float) $a->price <=> (float) $b->price;
+
+                if ($priceCompare !== 0) {
+                    return $priceCompare;
+                }
+
+                return $a->id <=> $b->id;
+            })
             ->take(4)
-            ->get();
+            ->values();
     }
 
     public function ruleMatches(RecommendationRule $rule, array $criteria): bool
     {
+        $criteria = $this->normalizeCriteria($criteria);
+
         if (!$this->fieldMatches($rule->jenis_acara, $criteria['jenis_acara'] ?? null)) {
             return false;
         }
@@ -128,7 +245,7 @@ class RuleBasedRecommendationService
             return false;
         }
 
-        if (!is_null($rule->butuh_rias) && (bool) $rule->butuh_rias !== (bool) ($criteria['butuh_rias'] ?? false)) {
+        if (!is_null($rule->butuh_rias) && $this->normalizeBoolean($rule->butuh_rias) !== $this->normalizeBoolean($criteria['butuh_rias'] ?? false)) {
             return false;
         }
 
@@ -176,7 +293,7 @@ class RuleBasedRecommendationService
             $data['kategori_adat'] ?? null,
             $data['gender'] ?? null,
             array_key_exists('butuh_rias', $data) && !is_null($data['butuh_rias'])
-                ? ((bool) $data['butuh_rias'] ? 'RIAS' : 'TANPA-RIAS')
+                ? ($this->normalizeBoolean($data['butuh_rias']) ? 'RIAS' : 'TANPA-RIAS')
                 : null,
             $data['budget'] ?? null,
             $data['priority'] ?? null,
@@ -198,34 +315,152 @@ class RuleBasedRecommendationService
         return $code;
     }
 
-    private function fieldMatches(mixed $ruleValue, mixed $inputValue): bool
+    private function bundleStrictlyMatches(Bundle $bundle, array $criteria): bool
     {
-        if (!filled($ruleValue)) {
-            return true;
-        }
-
-        return Str::lower(trim((string) $ruleValue)) === Str::lower(trim((string) $inputValue));
+        return $this->fieldMatches($bundle->jenis_acara, $criteria['jenis_acara'] ?? null)
+            && $this->fieldMatches($bundle->kategori_adat, $criteria['kategori_adat'] ?? null)
+            && $this->genderMatches($bundle->gender, $criteria['gender'] ?? null)
+            && (is_null($bundle->butuh_rias) || $this->normalizeBoolean($bundle->butuh_rias) === $this->normalizeBoolean($criteria['butuh_rias'] ?? false))
+            && $this->fieldMatches($bundle->budget_category, $criteria['budget'] ?? null);
     }
 
-    private function genderMatches(mixed $ruleGender, mixed $inputGender): bool
+    private function ruleScore(RecommendationRule $rule, array $criteria): int
     {
-        if (!filled($ruleGender)) {
+        $score = 0;
+        $score += $this->scoreField($rule->jenis_acara, $criteria['jenis_acara'] ?? null, 28);
+        $score += $this->scoreField($rule->kategori_adat, $criteria['kategori_adat'] ?? null, 24);
+        $score += $this->scoreGender($rule->gender, $criteria['gender'] ?? null, 18);
+        $score += is_null($rule->butuh_rias) ? 4 : ($this->normalizeBoolean($rule->butuh_rias) === $this->normalizeBoolean($criteria['butuh_rias'] ?? false) ? 16 : 0);
+        $score += $this->scoreField($rule->budget, $criteria['budget'] ?? null, 14);
+
+        return $score;
+    }
+
+    private function bundleScore(Bundle $bundle, array $criteria): int
+    {
+        $score = 0;
+        $score += $this->scoreField($bundle->jenis_acara, $criteria['jenis_acara'] ?? null, 28);
+        $score += $this->scoreField($bundle->kategori_adat, $criteria['kategori_adat'] ?? null, 24);
+        $score += $this->scoreGender($bundle->gender, $criteria['gender'] ?? null, 18);
+        $score += is_null($bundle->butuh_rias) ? 4 : ($this->normalizeBoolean($bundle->butuh_rias) === $this->normalizeBoolean($criteria['butuh_rias'] ?? false) ? 16 : 0);
+        $score += $this->scoreField($bundle->budget_category, $criteria['budget'] ?? null, 14);
+        $score += $bundle->is_custom ? 2 : 0;
+
+        return $score;
+    }
+
+    private function scoreField(mixed $storedValue, mixed $inputValue, int $exactScore): int
+    {
+        if (!filled($storedValue)) {
+            return 4;
+        }
+
+        if ($this->fieldMatches($storedValue, $inputValue)) {
+            return $exactScore;
+        }
+
+        return 0;
+    }
+
+    private function scoreGender(mixed $storedGender, mixed $inputGender, int $exactScore): int
+    {
+        if (!filled($storedGender)) {
+            return 4;
+        }
+
+        if ($this->genderMatches($storedGender, $inputGender)) {
+            return $exactScore;
+        }
+
+        return 0;
+    }
+
+    private function fieldMatches(mixed $storedValue, mixed $inputValue): bool
+    {
+        if (!filled($storedValue)) {
             return true;
         }
 
-        if ((string) $ruleGender === 'Unisex') {
+        if (!filled($inputValue)) {
+            return false;
+        }
+
+        $stored = $this->normalizeComparable($storedValue);
+        $input = $this->normalizeComparable($inputValue);
+
+        if ($stored === $input) {
             return true;
         }
 
-        return (string) $ruleGender === (string) $inputGender;
+        if (Str::length($stored) >= 4 && Str::length($input) >= 4) {
+            return Str::contains($stored, $input) || Str::contains($input, $stored);
+        }
+
+        return false;
+    }
+
+    private function genderMatches(mixed $storedGender, mixed $inputGender): bool
+    {
+        if (!filled($storedGender)) {
+            return true;
+        }
+
+        $stored = $this->normalizeComparable($storedGender);
+        $input = $this->normalizeComparable($inputGender);
+
+        if ($stored === 'unisex' || $stored === 'semua') {
+            return true;
+        }
+
+        if ($input === 'unisex' || $input === 'semua') {
+            return true;
+        }
+
+        return $stored === $input;
+    }
+
+    private function normalizeBoolean(mixed $value): bool
+    {
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        if (is_int($value)) {
+            return $value === 1;
+        }
+
+        $normalized = $this->normalizeComparable($value);
+
+        return in_array($normalized, ['1', 'true', 'ya', 'yes', 'y', 'butuh-rias', 'butuh-rias-ya', 'dengan-rias'], true);
+    }
+
+    private function normalizeDisplayValue(mixed $value): ?string
+    {
+        if (!filled($value)) {
+            return null;
+        }
+
+        return Str::of((string) $value)->squish()->toString();
+    }
+
+    private function normalizeComparable(mixed $value): string
+    {
+        return Str::of((string) $value)
+            ->lower()
+            ->squish()
+            ->replace(['_', '/', '\\'], '-')
+            ->replace(' ', '-')
+            ->replaceMatches('/-+/', '-')
+            ->trim('-')
+            ->toString();
     }
 
     private function cleanOptions(Collection $values): Collection
     {
         return $values
             ->filter(fn ($value) => filled($value))
-            ->map(fn ($value) => trim((string) $value))
-            ->unique()
+            ->map(fn ($value) => Str::of((string) $value)->squish()->toString())
+            ->unique(fn ($value) => $this->normalizeComparable($value))
             ->sort()
             ->values();
     }

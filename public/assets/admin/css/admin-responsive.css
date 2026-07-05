@@ -1,0 +1,175 @@
+/* =========================================================
+   BATCH 6 - ADMIN RESPONSIVE
+   Quin Salon
+   ========================================================= */
+
+:root {
+    --admin-soft-border: #edf2f7;
+}
+
+body {
+    overflow-x: hidden;
+}
+
+#main {
+    transition: all 0.25s ease;
+}
+
+.page-heading h3,
+.page-title h3 {
+    line-height: 1.25;
+}
+
+.card {
+    border-radius: 1rem;
+}
+
+.card-header {
+    border-bottom-color: var(--admin-soft-border);
+}
+
+.table-responsive {
+    border-radius: 14px;
+}
+
+.table th {
+    white-space: nowrap;
+}
+
+.table td {
+    vertical-align: middle;
+}
+
+.btn {
+    white-space: nowrap;
+}
+
+.form-control,
+.form-select {
+    min-height: 42px;
+}
+
+/* Make dashboard cards breathe */
+.stats-icon {
+    flex-shrink: 0;
+}
+
+/* Better filter form on tablet/mobile */
+@media (max-width: 991.98px) {
+    #main {
+        padding-left: 1rem !important;
+        padding-right: 1rem !important;
+    }
+
+    .page-heading,
+    .page-title {
+        margin-bottom: 1rem;
+    }
+
+    .page-heading .d-flex,
+    .page-title .row,
+    .card-header .d-flex {
+        gap: 0.75rem;
+    }
+
+    .card-body {
+        padding: 1.15rem;
+    }
+
+    .table-responsive {
+        border: 1px solid var(--admin-soft-border);
+    }
+
+    .table-responsive::before {
+        content: "Geser tabel ke samping untuk melihat kolom lainnya";
+        display: block;
+        padding: 0.65rem 0.85rem;
+        font-size: 0.78rem;
+        color: #6c757d;
+        background: #f8f9fa;
+        border-bottom: 1px solid var(--admin-soft-border);
+    }
+
+    .table {
+        min-width: 760px;
+    }
+
+    .modal-dialog {
+        margin: 0.75rem;
+    }
+}
+
+/* Mobile button/form stacking */
+@media (max-width: 767.98px) {
+    header.mb-3 {
+        position: sticky;
+        top: 0;
+        z-index: 100;
+        background: var(--bs-body-bg);
+        padding-top: 0.75rem;
+        padding-bottom: 0.75rem;
+    }
+
+    .page-heading h3,
+    .page-title h3 {
+        font-size: 1.35rem;
+    }
+
+    .page-heading p,
+    .page-title p {
+        font-size: 0.92rem;
+    }
+
+    .btn {
+        min-height: 42px;
+    }
+
+    .btn-group,
+    .d-flex.gap-2,
+    .d-flex.flex-wrap.gap-2 {
+        flex-wrap: wrap;
+    }
+
+    .d-flex.gap-2 > .btn,
+    .d-flex.flex-wrap.gap-2 > .btn {
+        flex: 1 1 auto;
+    }
+
+    .input-group {
+        flex-wrap: nowrap;
+    }
+
+    .card {
+        border-radius: 0.9rem;
+    }
+
+    .card-body {
+        padding: 1rem;
+    }
+
+    .pagination {
+        flex-wrap: wrap;
+        gap: 0.25rem;
+    }
+}
+
+/* Compact mobile tables for action-heavy pages */
+@media (max-width: 575.98px) {
+    #main {
+        padding-left: 0.85rem !important;
+        padding-right: 0.85rem !important;
+    }
+
+    .badge {
+        white-space: normal;
+        line-height: 1.35;
+    }
+
+    .dropdown-menu {
+        max-width: calc(100vw - 32px);
+    }
+
+    .modal-content {
+        border-radius: 1rem;
+    }
+}

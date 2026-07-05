@@ -266,12 +266,24 @@
                                 <div class="col-md-8 mb-3">
                                     <label for="status" class="form-label">Status Order</label>
                                     <select name="status" id="status" class="form-select" required>
-                                        <option value="pending" {{ $order->status == 'pending' ? 'selected' : '' }}>Pending</option>
-                                        <option value="confirmed" {{ $order->status == 'confirmed' ? 'selected' : '' }}>Confirmed</option>
-                                        <option value="booked" {{ $order->status == 'booked' ? 'selected' : '' }}>Booked</option>
-                                        <option value="in_progress" {{ $order->status == 'in_progress' ? 'selected' : '' }}>In Progress</option>
-                                        <option value="completed" {{ $order->status == 'completed' ? 'selected' : '' }}>Completed</option>
-                                        <option value="cancelled" {{ $order->status == 'cancelled' ? 'selected' : '' }}>Cancelled</option>
+                                        <option value="pending" {{ $order->status == 'pending' ? 'selected' : '' }}>
+                                            Pending - Menunggu pembayaran / konfirmasi
+                                        </option>
+                                        <option value="confirmed" {{ $order->status == 'confirmed' ? 'selected' : '' }}>
+                                            Confirmed - Pembayaran valid / order dikonfirmasi
+                                        </option>
+                                        <option value="booked" {{ $order->status == 'booked' ? 'selected' : '' }}>
+                                            Booked - Jadwal sewa sudah masuk booking
+                                        </option>
+                                        <option value="in_progress" {{ $order->status == 'in_progress' ? 'selected' : '' }}>
+                                            In Progress - Barang sedang disewa
+                                        </option>
+                                        <option value="completed" {{ $order->status == 'completed' ? 'selected' : '' }}>
+                                            Completed - Pesanan selesai
+                                        </option>
+                                        <option value="cancelled" {{ $order->status == 'cancelled' ? 'selected' : '' }}>
+                                            Cancelled - Pesanan dibatalkan
+                                        </option>
                                     </select>
                                 </div>
 

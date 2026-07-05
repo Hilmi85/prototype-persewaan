@@ -69,6 +69,75 @@
                     Tombol WhatsApp akan membuka chat customer dengan pesan otomatis sesuai data order.
                 </div>
 
+                <div class="card border mb-4">
+                    <div class="card-body">
+                        <form action="{{ route('orders.index') }}" method="GET">
+                            <div class="row g-3 align-items-end">
+                                <div class="col-md-3">
+                                    <label class="form-label">Cari</label>
+                                    <input type="text"
+                                        name="search"
+                                        class="form-control"
+                                        value="{{ request('search') }}"
+                                        placeholder="Kode order / customer / HP">
+                                </div>
+
+                                <div class="col-md-2">
+                                    <label class="form-label">Status Order</label>
+                                    <select name="order_status" class="form-select">
+                                        <option value="">Semua</option>
+                                        <option value="pending" {{ request('order_status') == 'pending' ? 'selected' : '' }}>Pending</option>
+                                        <option value="confirmed" {{ request('order_status') == 'confirmed' ? 'selected' : '' }}>Confirmed</option>
+                                        <option value="booked" {{ request('order_status') == 'booked' ? 'selected' : '' }}>Booked</option>
+                                        <option value="in_progress" {{ request('order_status') == 'in_progress' ? 'selected' : '' }}>In Progress</option>
+                                        <option value="completed" {{ request('order_status') == 'completed' ? 'selected' : '' }}>Completed</option>
+                                        <option value="cancelled" {{ request('order_status') == 'cancelled' ? 'selected' : '' }}>Cancelled</option>
+                                    </select>
+                                </div>
+
+                                <div class="col-md-2">
+                                    <label class="form-label">Status Bayar</label>
+                                    <select name="payment_status" class="form-select">
+                                        <option value="">Semua</option>
+                                        <option value="pending" {{ request('payment_status') == 'pending' ? 'selected' : '' }}>Pending</option>
+                                        <option value="paid" {{ request('payment_status') == 'paid' ? 'selected' : '' }}>Paid</option>
+                                        <option value="failed" {{ request('payment_status') == 'failed' ? 'selected' : '' }}>Failed</option>
+                                        <option value="expired" {{ request('payment_status') == 'expired' ? 'selected' : '' }}>Expired</option>
+                                        <option value="refunded" {{ request('payment_status') == 'refunded' ? 'selected' : '' }}>Refunded</option>
+                                    </select>
+                                </div>
+
+                                <div class="col-md-2">
+                                    <label class="form-label">Metode</label>
+                                    <select name="payment_method" class="form-select">
+                                        <option value="">Semua</option>
+                                        <option value="tunai" {{ request('payment_method') == 'tunai' ? 'selected' : '' }}>Tunai</option>
+                                        <option value="qris" {{ request('payment_method') == 'qris' ? 'selected' : '' }}>QRIS</option>
+                                    </select>
+                                </div>
+
+                                <div class="col-md-3">
+                                    <label class="form-label">Tanggal Order</label>
+                                    <div class="input-group">
+                                        <input type="date" name="date_from" class="form-control" value="{{ request('date_from') }}">
+                                        <input type="date" name="date_to" class="form-control" value="{{ request('date_to') }}">
+                                    </div>
+                                </div>
+
+                                <div class="col-md-12 d-flex gap-2">
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="bi bi-search me-1"></i>Filter
+                                    </button>
+
+                                    <a href="{{ route('orders.index') }}" class="btn btn-light">
+                                        Reset
+                                    </a>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
                 <div class="table-responsive">
                     <table class="table table-striped table-hover mb-0 align-middle">
                         <thead>
@@ -123,7 +192,7 @@
                                 @endphp
 
                                 <tr>
-                                    <td>{{ $index + 1 }}</td>
+                                    <td>{{ $orders->firstItem() + $index }}</td>
 
                                     <td class="fw-semibold">
                                         {{ $order->order_code }}
@@ -222,6 +291,12 @@
                         </tbody>
                     </table>
                 </div>
+
+                @if($orders->hasPages())
+                    <div class="mt-3">
+                        {{ $orders->links() }}
+                    </div>
+                @endif
 
                 <div class="alert alert-light border mt-4 mb-0">
                     <strong>Keterangan tombol:</strong>

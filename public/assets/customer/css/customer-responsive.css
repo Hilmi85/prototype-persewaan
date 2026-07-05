@@ -1,0 +1,449 @@
+/* =========================================================
+   BATCH 6 - CUSTOMER UI/UX RESPONSIVE
+   Quin Salon
+   ========================================================= */
+
+:root {
+    --qs-mobile-nav-height: 68px;
+}
+
+/* Global smoothness */
+html {
+    scroll-behavior: smooth;
+}
+
+body {
+    overflow-x: hidden;
+}
+
+img {
+    max-width: 100%;
+}
+
+/* Better section spacing */
+.customer-section,
+.bg-cream,
+.section-cream {
+    scroll-margin-top: 110px;
+}
+
+/* Hero mobile fix */
+@media (max-width: 767.98px) {
+    .customer-hero,
+    .customer-hero-home,
+    .page-header {
+        margin-top: -40px !important;
+        padding-top: 128px !important;
+        padding-bottom: 54px !important;
+    }
+
+    .customer-hero h1,
+    .customer-hero-home h1,
+    .page-header h1,
+    .display-4 {
+        font-size: 2rem !important;
+        line-height: 1.18 !important;
+    }
+
+    .customer-hero p,
+    .customer-hero-home p,
+    .page-header p {
+        font-size: 0.95rem;
+        line-height: 1.7;
+    }
+
+    .customer-hero .btn,
+    .customer-hero-home .btn,
+    .page-header .btn {
+        width: 100%;
+        justify-content: center;
+    }
+}
+
+/* Navbar mobile polish */
+@media (max-width: 1199.98px) {
+    .brand-navbar .container {
+        max-width: 100%;
+    }
+
+    .brand-logo {
+        max-width: calc(100% - 115px);
+    }
+
+    .brand-title {
+        font-size: 1.25rem;
+    }
+
+    .brand-subtitle {
+        font-size: 0.65rem;
+        white-space: normal;
+    }
+
+    .mobile-menu-card {
+        max-height: calc(100vh - 112px);
+        overflow-y: auto;
+    }
+
+    .navbar-collapse {
+        border-radius: 24px;
+    }
+}
+
+/* Button touch target */
+@media (max-width: 767.98px) {
+    .btn {
+        min-height: 44px;
+    }
+
+    .btn-sm {
+        min-height: 38px;
+    }
+
+    .rounded-pill {
+        border-radius: 999px !important;
+    }
+}
+
+/* Card polish */
+.card {
+    border-radius: 1.25rem;
+}
+
+@media (max-width: 767.98px) {
+    .card-body.p-4,
+    .card-body.p-lg-5 {
+        padding: 1.2rem !important;
+    }
+
+    .container {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+
+    .row.g-5 {
+        --bs-gutter-y: 1.5rem;
+    }
+}
+
+/* Product card consistency */
+.catalog-product-card,
+.catalog-card,
+.soft-card,
+.content-card {
+    height: 100%;
+}
+
+.catalog-product-card .btn,
+.catalog-card .btn {
+    white-space: nowrap;
+}
+
+/* Product status badge */
+.qs-stock-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border-radius: 999px;
+    padding: 0.38rem 0.72rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.qs-stock-badge.available {
+    background: #e8f7ee;
+    color: #157347;
+    border: 1px solid #bde5ca;
+}
+
+.qs-stock-badge.limited {
+    background: #fff4d7;
+    color: #8a5a00;
+    border: 1px solid #f3db9a;
+}
+
+.qs-stock-badge.check {
+    background: #e8f1ff;
+    color: #1e5ca8;
+    border: 1px solid #cfe0fb;
+}
+
+/* Filter area on mobile */
+@media (max-width: 767.98px) {
+    .catalog-toolbar-card,
+    .filter-card,
+    form .input-group {
+        width: 100%;
+    }
+
+    .form-label {
+        font-size: 0.9rem;
+    }
+
+    .form-control,
+    .form-select {
+        min-height: 44px;
+    }
+}
+
+/* Checkout stepper */
+.checkout-stepper {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 1.5rem;
+}
+
+.checkout-step {
+    background: #fff;
+    border: 1px solid var(--qs-line);
+    border-radius: 20px;
+    padding: 14px;
+    box-shadow: 0 10px 24px rgba(111, 78, 55, 0.06);
+}
+
+.checkout-step-number {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, var(--qs-brown), var(--qs-brown-2));
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    margin-bottom: 8px;
+}
+
+.checkout-step-title {
+    font-weight: 800;
+    color: var(--qs-dark);
+    font-size: 0.92rem;
+    margin-bottom: 2px;
+}
+
+.checkout-step-desc {
+    color: var(--qs-muted);
+    font-size: 0.78rem;
+    margin: 0;
+}
+
+@media (max-width: 991.98px) {
+    .checkout-stepper {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 575.98px) {
+    .checkout-stepper {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Checkout summary */
+.checkout-sticky-summary {
+    top: 105px;
+}
+
+@media (max-width: 991.98px) {
+    .checkout-sticky-summary {
+        position: static !important;
+        margin-top: 0;
+    }
+}
+
+/* Table mobile */
+.table-responsive {
+    border-radius: 18px;
+}
+
+@media (max-width: 767.98px) {
+    .table-responsive {
+        border: 1px solid rgba(139, 94, 60, 0.12);
+    }
+
+    .table-responsive::before {
+        content: "Geser tabel ke samping untuk melihat detail";
+        display: block;
+        padding: 0.65rem 0.85rem;
+        font-size: 0.78rem;
+        color: var(--qs-muted);
+        background: var(--qs-cream-2);
+        border-bottom: 1px solid rgba(139, 94, 60, 0.10);
+    }
+
+    .table {
+        min-width: 680px;
+    }
+
+    .table-label-wide {
+        width: 170px;
+    }
+}
+
+/* Order timeline */
+.order-timeline {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.order-timeline-step {
+    position: relative;
+    background: #fff;
+    border: 1px solid var(--qs-line);
+    border-radius: 18px;
+    padding: 14px;
+}
+
+.order-timeline-dot {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #e9ecef;
+    color: #6c757d;
+    font-size: 0.8rem;
+    margin-bottom: 8px;
+}
+
+.order-timeline-step.active {
+    border-color: #d8b892;
+    background: linear-gradient(135deg, #fff, var(--qs-cream-2));
+}
+
+.order-timeline-step.active .order-timeline-dot {
+    background: linear-gradient(135deg, var(--qs-brown), var(--qs-brown-2));
+    color: #fff;
+}
+
+.order-timeline-title {
+    font-size: 0.86rem;
+    font-weight: 800;
+    color: var(--qs-dark);
+    margin-bottom: 2px;
+}
+
+.order-timeline-desc {
+    font-size: 0.76rem;
+    color: var(--qs-muted);
+    margin: 0;
+}
+
+@media (max-width: 991.98px) {
+    .order-timeline {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Bottom mobile nav */
+.customer-mobile-bottom-nav {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    z-index: 1040;
+    height: var(--qs-mobile-nav-height);
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(16px);
+    border: 1px solid rgba(216, 184, 146, 0.46);
+    border-radius: 24px;
+    box-shadow: 0 18px 40px rgba(60, 42, 33, 0.16);
+    display: none;
+    align-items: center;
+    justify-content: space-around;
+    padding: 0 8px;
+}
+
+.customer-mobile-bottom-nav a {
+    flex: 1;
+    text-decoration: none;
+    color: var(--qs-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-align: center;
+    line-height: 1.2;
+    padding: 8px 4px;
+    border-radius: 18px;
+}
+
+.customer-mobile-bottom-nav a i {
+    display: block;
+    font-size: 1rem;
+    margin-bottom: 4px;
+}
+
+.customer-mobile-bottom-nav a.active {
+    color: var(--qs-brown);
+    background: var(--qs-cream-2);
+}
+
+@media (max-width: 767.98px) {
+    body {
+        padding-bottom: calc(var(--qs-mobile-nav-height) + 26px);
+    }
+
+    .customer-mobile-bottom-nav {
+        display: flex;
+    }
+
+    .back-to-top {
+        bottom: calc(var(--qs-mobile-nav-height) + 26px);
+        right: 18px;
+    }
+}
+
+/* Footer mobile */
+@media (max-width: 767.98px) {
+    .footer-brand {
+        text-align: left;
+    }
+
+    .footer-title {
+        font-size: 2rem;
+    }
+
+    .footer .d-flex {
+        flex-wrap: wrap;
+    }
+}
+
+/* Receipt mobile */
+@media (max-width: 767.98px) {
+    .receipt-body {
+        padding: 12px;
+    }
+
+    .receipt-wrapper {
+        padding: 18px;
+    }
+
+    .receipt-header {
+        display: block;
+    }
+
+    .receipt-status {
+        text-align: left;
+        margin-top: 16px;
+    }
+
+    .receipt-summary {
+        width: 100%;
+    }
+
+    .receipt-actions {
+        flex-direction: column;
+        padding: 0 12px;
+    }
+
+    .receipt-actions .btn {
+        width: 100%;
+    }
+}
+
+/* Loading state */
+.btn.is-loading {
+    pointer-events: none;
+    opacity: 0.76;
+}

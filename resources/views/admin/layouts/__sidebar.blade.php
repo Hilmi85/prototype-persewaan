@@ -77,6 +77,13 @@
                     </a>
                 </li>
 
+                <li class="sidebar-item {{ request()->routeIs('reports.*') ? 'active' : '' }}">
+                    <a href="{{ route('reports.index') }}" class="sidebar-link">
+                        <i class="bi bi-file-earmark-bar-graph-fill"></i>
+                        <span>Laporan</span>
+                    </a>
+                </li>
+
                 <li class="sidebar-item {{ request()->routeIs('items.*') ? 'active' : '' }}">
                     <a href="{{ route('items.index') }}" class="sidebar-link">
                         <i class="bi bi-bag-fill"></i>
@@ -88,6 +95,13 @@
                     <a href="{{ route('item-variants.index') }}" class="sidebar-link">
                         <i class="bi bi-grid-3x3-gap-fill"></i>
                         <span>Item Variant</span>
+                    </a>
+                </li>
+
+                <li class="sidebar-item {{ request()->routeIs('item-variants.stockHistory') ? 'active' : '' }}">
+                    <a href="{{ route('item-variants.stockHistory') }}" class="sidebar-link">
+                        <i class="bi bi-clock-history"></i>
+                        <span>Histori Stok</span>
                     </a>
                 </li>
 

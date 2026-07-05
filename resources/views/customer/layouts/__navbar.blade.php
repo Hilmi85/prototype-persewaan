@@ -39,6 +39,7 @@
             </div>
 
             <div class="collapse navbar-collapse mt-3 mt-xl-0" id="navbarCollapse">
+                {{-- Mobile --}}
                 <div class="d-xl-none p-3 p-md-4 rounded-4 mobile-menu-card">
                     <div class="navbar-nav text-start mobile-nav-stack">
                         <a href="{{ route('home') }}"

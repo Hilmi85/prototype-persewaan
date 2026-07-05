@@ -7,9 +7,11 @@
         'total_variants' => $variants->count(),
         'active_variants' => $variants->where('is_active', true)->count(),
         'total_stock' => $variants->sum('stock'),
-        'available_stock' => $variants->sum('available_stock'),
-        'rented_stock' => $variants->sum(fn ($variant) => max(0, ($variant->stock ?? 0) - ($variant->available_stock ?? 0))),
-        'empty_stock' => $variants->where('available_stock', '<=', 0)->count(),
+        'available_stock' => $variants->sum(fn ($variant) => min((int) ($variant->stock ?? 0), (int) ($variant->available_stock ?? 0))),
+        'reserved_today_stock' => $variants->sum(fn ($variant) => (int) ($variant->reserved_today ?? 0)),
+        'available_today_stock' => $variants->sum(fn ($variant) => (int) ($variant->effective_available_today ?? $variant->available_stock ?? 0)),
+        'held_stock' => $variants->sum(fn ($variant) => max(0, (int) ($variant->stock ?? 0) - (int) ($variant->available_stock ?? 0))),
+        'empty_stock' => $variants->filter(fn ($variant) => (int) ($variant->effective_available_today ?? $variant->available_stock ?? 0) <= 0)->count(),
     ];
 @endphp
 
@@ -22,9 +24,15 @@
             </p>
         </div>
 
-        <a href="{{ route('item-variants.create') }}" class="btn btn-primary">
-            <i class="bi bi-plus-circle me-1"></i>Tambah Varian
-        </a>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{{ route('item-variants.stockHistory') }}" class="btn btn-outline-primary">
+                <i class="bi bi-clock-history me-1"></i>Histori Stok
+            </a>
+
+            <a href="{{ route('item-variants.create') }}" class="btn btn-primary">
+                <i class="bi bi-plus-circle me-1"></i>Tambah Varian
+            </a>
+        </div>
     </div>
 </div>
 
@@ -107,13 +115,13 @@
                     <div class="d-flex justify-content-between align-items-center">
                         <div>
                             <small class="text-muted d-block">Sedang Tersewa/Dipesan</small>
-                            <h4 class="mb-0">{{ number_format($summary['rented_stock'] ?? 0, 0, ',', '.') }}</h4>
+                            <h4 class="mb-0">{{ number_format($summary['reserved_today_stock'] ?? 0, 0, ',', '.') }}</h4>
                         </div>
                         <div class="bg-warning text-dark rounded-circle d-flex align-items-center justify-content-center" style="width:44px;height:44px;">
                             <i class="bi bi-hourglass-split"></i>
                         </div>
                     </div>
-                    <small class="text-muted">{{ number_format($summary['empty_stock'] ?? 0, 0, ',', '.') }} varian habis</small>
+                    <small class="text-muted">{{ number_format($summary['available_today_stock'] ?? 0, 0, ',', '.') }} stok tersedia hari ini varian habis</small>
                 </div>
             </div>
         </div>
@@ -136,8 +144,9 @@
                 <strong>Catatan stok:</strong>
                 <ul class="mb-0 mt-2">
                     <li><strong>Stok Total</strong> adalah jumlah fisik produk yang dimiliki salon.</li>
-                    <li><strong>Stok Tersedia</strong> adalah stok yang masih bisa dipesan pelanggan.</li>
-                    <li>Stok otomatis berkurang saat checkout, dan otomatis kembali saat order dibatalkan atau diselesaikan.</li>
+                    <li><strong>Stok Siap Sewa</strong> adalah stok fisik yang boleh dipakai untuk menerima booking.</li>
+                    <li><strong>Booking aktif</strong> tidak mengurangi stok secara global, tetapi dihitung berdasarkan tanggal sewa.</li>
+                    <li><strong>Histori stok</strong> akan mencatat perubahan stok manual dan pengembalian barang.</li>
                 </ul>
             </div>
 
@@ -161,10 +170,22 @@
                                 $item = $variant->item;
                                 $totalStock = (int) ($variant->stock ?? 0);
                                 $availableStock = (int) ($variant->available_stock ?? 0);
-                                $bookedStock = max(0, $totalStock - $availableStock);
-                                $stockPercent = $totalStock > 0 ? min(100, round(($availableStock / $totalStock) * 100)) : 0;
-                                $stockBadge = $availableStock <= 0 ? 'danger' : ($availableStock <= 2 ? 'warning text-dark' : 'success');
-                                $stockLabel = $availableStock <= 0 ? 'Habis' : ($availableStock <= 2 ? 'Menipis' : 'Tersedia');
+                                $reservedToday = (int) ($variant->reserved_today ?? 0);
+                                $availableToday = (int) ($variant->effective_available_today ?? max(0, min($totalStock, $availableStock) - $reservedToday));
+                                $heldStock = max(0, $totalStock - $availableStock);
+
+                                /*
+                                |--------------------------------------------------------------------------
+                                | Backward compatibility variable
+                                |--------------------------------------------------------------------------
+                                | Variabel ini ditambahkan agar bagian view lama yang masih memakai
+                                | $bookedStock tidak error. Secara konsep baru, bookedStock = booking aktif hari ini.
+                                */
+                                $bookedStock = $reservedToday;
+
+                                $stockPercent = $totalStock > 0 ? min(100, round(($availableToday / $totalStock) * 100)) : 0;
+                                $stockBadge = $availableToday <= 0 ? 'danger' : ($availableToday <= 2 ? 'warning text-dark' : 'success');
+                                $stockLabel = $availableToday <= 0 ? 'Habis Hari Ini' : ($availableToday <= 2 ? 'Menipis Hari Ini' : 'Tersedia Hari Ini');
                             @endphp
 
                             <tr>
@@ -196,7 +217,41 @@
                                     </small>
                                 </td>
 
-                                <td style="min-width: 190px;">
+                                <td style="min-width: 220px;">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="fw-semibold">
+                                            {{ $availableToday }} tersedia hari ini
+                                        </span>
+                                        <span class="text-muted">
+                                            / {{ $totalStock }} total
+                                        </span>
+                                    </div>
+
+                                    <div class="progress mb-2" style="height: 8px;">
+                                        <div class="progress-bar bg-{{ str_contains($stockBadge, 'warning') ? 'warning' : $stockBadge }}"
+                                            role="progressbar"
+                                            style="width: {{ $stockPercent }}%;"
+                                            aria-valuenow="{{ $stockPercent }}"
+                                            aria-valuemin="0"
+                                            aria-valuemax="100"></div>
+                                    </div>
+
+                                    <div class="d-flex flex-wrap gap-1">
+                                        <span class="badge bg-{{ $stockBadge }}">{{ $stockLabel }}</span>
+
+                                        @if($reservedToday > 0)
+                                            <span class="badge bg-info">{{ $reservedToday }} booking hari ini</span>
+                                        @endif
+
+                                        @if($heldStock > 0)
+                                            <span class="badge bg-secondary">{{ $heldStock }} tidak siap sewa</span>
+                                        @endif
+                                    </div>
+
+                                    <small class="text-muted d-block mt-1">
+                                        Siap sewa global: {{ $availableStock }}
+                                    </small>
+                                </td>
                                     <div class="d-flex justify-content-between align-items-center mb-1">
                                         <span class="fw-semibold">
                                             {{ $availableStock }} tersedia
@@ -322,6 +377,16 @@
                                             Jika memilih "Tambah/Kurangi", angka ini menjadi jumlah perubahan stok.
                                         </small>
                                     </div>
+                                    <div class="mb-3">
+                                        <label class="form-label">Catatan</label>
+                                        <textarea name="notes"
+                                                class="form-control"
+                                                rows="3"
+                                                placeholder="Contoh: stok baru masuk, barang rusak, barang hilang, selesai laundry"></textarea>
+                                        <small class="text-muted">
+                                            Catatan ini akan masuk ke histori stok.
+                                        </small>
+                                    </div>
                                 </div>
 
                                 <div class="modal-footer">
@@ -337,6 +402,68 @@
             @endforeach
         </div>
     </div>
+
+    @if(isset($latestMovements) && $latestMovements->isNotEmpty())
+        <div class="card mt-4">
+            <div class="card-header">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <h4 class="card-title mb-1">Histori Stok Terbaru</h4>
+                        <p class="text-muted mb-0">
+                            Perubahan stok terakhir dari update manual dan pengembalian barang.
+                        </p>
+                    </div>
+
+                    <a href="{{ route('item-variants.stockHistory') }}" class="btn btn-sm btn-outline-primary">
+                        Lihat Semua
+                    </a>
+                </div>
+            </div>
+
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-striped align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Tanggal</th>
+                                <th>Item</th>
+                                <th>Tipe</th>
+                                <th>Qty</th>
+                                <th>Stok Total</th>
+                                <th>Stok Siap Sewa</th>
+                                <th>Admin</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            @foreach($latestMovements as $movement)
+                                <tr>
+                                    <td>{{ $movement->created_at->format('d-m-Y H:i') }}</td>
+                                    <td>
+                                        <div class="fw-semibold">
+                                            {{ $movement->itemVariant->item->name ?? '-' }}
+                                        </div>
+                                        <small class="text-muted">
+                                            {{ $movement->itemVariant->size ?? '-' }}
+                                            @if($movement->itemVariant?->color)
+                                                / {{ $movement->itemVariant->color }}
+                                            @endif
+                                        </small>
+                                    </td>
+                                    <td>{{ ucwords(str_replace('_', ' ', $movement->movement_type)) }}</td>
+                                    <td>{{ $movement->quantity }}</td>
+                                    <td>{{ $movement->stock_before }} → {{ $movement->stock_after }}</td>
+                                    <td>{{ $movement->available_before }} → {{ $movement->available_after }}</td>
+                                    <td>{{ $movement->user->fullname ?? '-' }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    @endif
+
 </section>
 </div>
 @endsection

@@ -10,246 +10,354 @@
     $rentalEndValue = old('rental_end', $rentalDates['rental_end'] ?? '');
     $warningMessage = $warning ?? session('warning');
     $todayDate = now()->toDateString();
+
+    $totalQuantity = $cartCollection->sum(function ($cartItem) {
+        return max(1, (int) ($cartItem['quantity'] ?? 1));
+    });
+
+    $formatPrice = function ($value) {
+        return 'Rp' . number_format((float) ($value ?? 0), 0, ',', '.');
+    };
+
+    $formatDate = function ($value) {
+        return $value ? \Carbon\Carbon::parse($value)->format('d-m-Y') : '-';
+    };
 @endphp
 
-<section class="container-fluid page-header customer-hero py-5 mb-5">
-    <div class="container py-5">
-        <div class="row justify-content-center text-center">
-            <div class="col-lg-9">
-                <span class="badge bg-warning text-dark rounded-pill px-4 py-2 mb-3">
-                    Quin Salon • Keranjang Customer
-                </span>
+<section class="container-fluid customer-hero position-relative overflow-hidden">
+    <div class="customer-hero-glow position-absolute top-0 start-0 w-100 h-100"></div>
 
-                <h1 class="display-4 text-white fw-bold mb-3">
-                    Keranjang Pesanan
-                </h1>
+    <div class="container position-relative">
+        <div class="row g-5 align-items-center">
+            <div class="col-lg-7">
+                <div class="qs-reveal">
+                    <span class="badge badge-glass rounded-pill px-4 py-2 mb-3">
+                        <i class="fa fa-cart-shopping me-2"></i>Quin Salon • Keranjang
+                    </span>
 
-                <p class="text-white mx-auto mb-4 max-w-760">
-                    Cek kembali item, varian, jumlah, tanggal sewa, dan total pesanan sebelum melanjutkan ke checkout.
-                </p>
+                    <h1 class="hero-title text-white fw-bold mb-4">
+                        Cek Keranjang Sebelum Checkout
+                    </h1>
 
-                <div class="d-flex justify-content-center flex-wrap gap-2">
-                    <a href="#cart-content" class="btn btn-dark rounded-pill px-4 py-3">
-                        <i class="fa fa-arrow-down me-2"></i>Lihat Keranjang
-                    </a>
+                    <p class="hero-copy text-white-soft mb-4">
+                        Pastikan item, varian, jumlah, dan tanggal sewa sudah sesuai sebelum pesanan dibuat.
+                    </p>
 
-                    <a href="{{ route('catalog') }}" class="btn btn-outline-light rounded-pill px-4 py-3">
-                        <i class="fa fa-shirt me-2"></i>Tambah Item Lagi
-                    </a>
+                    <div class="d-flex flex-wrap gap-2 mb-5">
+                        <a href="#cart-content" class="btn btn-brand rounded-pill px-4 py-3">
+                            <i class="fa fa-arrow-down me-2"></i>Lihat Keranjang
+                        </a>
+
+                        <a href="{{ route('catalog') }}" class="btn btn-ghost-light rounded-pill px-4 py-3">
+                            <i class="fa fa-shirt me-2"></i>Tambah Baju Adat
+                        </a>
+
+                        <a href="{{ route('accessories.index') }}" class="btn btn-ghost-light rounded-pill px-4 py-3">
+                            <i class="fa fa-crown me-2"></i>Tambah Aksesoris
+                        </a>
+
+                        <a href="{{ route('recommendation.index') }}" class="btn btn-cream rounded-pill px-4 py-3">
+                            <i class="fa fa-gift me-2"></i>Cari Paket
+                        </a>
+                    </div>
+
+                    <div class="row g-3 qs-stagger">
+                        <div class="col-6 col-md-4">
+                            <div class="qs-glass rounded-brand p-3 h-100">
+                                <div class="h2 fw-bold text-white mb-1">
+                                    <span data-count-to="{{ $cartCollection->count() }}">0</span>
+                                </div>
+                                <small class="text-white-muted">Jenis item</small>
+                            </div>
+                        </div>
+
+                        <div class="col-6 col-md-4">
+                            <div class="qs-glass rounded-brand p-3 h-100">
+                                <div class="h2 fw-bold text-white mb-1">
+                                    <span data-count-to="{{ $totalQuantity }}">0</span>
+                                </div>
+                                <small class="text-white-muted">Total qty</small>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <div class="qs-glass rounded-brand p-3 h-100">
+                                <div class="h2 fw-bold text-white mb-1">
+                                    <span data-count-to="{{ $rentalDates ? 1 : 0 }}">0</span>
+                                </div>
+                                <small class="text-white-muted">Jadwal sewa</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-5">
+                <div class="card border-0 rounded-brand shadow-brand-lg qs-reveal qs-hover-lift">
+                    <div class="card-body p-4 p-lg-5 bg-white">
+                        <span class="badge badge-soft-brand rounded-pill px-3 py-2 mb-3">
+                            Ringkasan Keranjang
+                        </span>
+
+                        <h3 class="fw-bold text-brand-dark mb-3">
+                            Total Pesanan
+                        </h3>
+
+                        <div class="bg-brand-gradient rounded-brand p-4 text-white mb-4">
+                            <small class="text-white-muted d-block mb-1">Subtotal keranjang</small>
+                            <div class="display-6 fw-bold mb-0">
+                                {{ $formatPrice($subtotal ?? 0) }}
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between gap-3 py-3 border-bottom">
+                            <span class="text-soft">Jenis item</span>
+                            <strong class="text-brand-dark">{{ $cartCollection->count() }}</strong>
+                        </div>
+
+                        <div class="d-flex justify-content-between gap-3 py-3 border-bottom">
+                            <span class="text-soft">Total quantity</span>
+                            <strong class="text-brand-dark">{{ $totalQuantity }}</strong>
+                        </div>
+
+                        <div class="d-flex justify-content-between gap-3 py-3">
+                            <span class="text-soft">Tanggal sewa</span>
+                            <strong class="{{ $rentalDates ? 'text-success' : 'text-warning' }}">
+                                {{ $rentalDates ? 'Sudah dipilih' : 'Belum dipilih' }}
+                            </strong>
+                        </div>
+
+                        @if($cartCollection->count())
+                            @if($rentalDates)
+                                <a href="{{ route('checkout.cart.show') }}" class="btn btn-brand rounded-pill w-100 py-3 mt-3">
+                                    <i class="fa fa-credit-card me-2"></i>Lanjut Checkout
+                                </a>
+                            @else
+                                <a href="#tanggal-sewa" class="btn btn-brand-outline rounded-pill w-100 py-3 mt-3">
+                                    <i class="fa fa-calendar-days me-2"></i>Pilih Tanggal Dulu
+                                </a>
+                            @endif
+                        @else
+                            <a href="{{ route('catalog') }}" class="btn btn-brand rounded-pill w-100 py-3 mt-3">
+                                <i class="fa fa-shirt me-2"></i>Mulai Belanja
+                            </a>
+                        @endif
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
+   </div>
 </section>
 
-<section id="cart-content" class="container-fluid py-5 bg-cream">
-    <div class="container">
+<section id="cart-content" class="container-fluid py-5 section-cream">
+    <div class="container py-lg-4">
         @if(session('success'))
-            <div class="alert alert-success alert-dismissible fade show rounded-3 shadow-sm mb-4">
+            <div class="alert alert-success alert-dismissible fade show border-0 rounded-brand shadow-brand mb-4 qs-reveal">
                 <i class="fa fa-circle-check me-2"></i>{{ session('success') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
             </div>
         @endif
 
         @if(session('error'))
-            <div class="alert alert-danger alert-dismissible fade show rounded-3 shadow-sm mb-4">
+            <div class="alert alert-danger alert-dismissible fade show border-0 rounded-brand shadow-brand mb-4 qs-reveal">
                 <i class="fa fa-circle-exclamation me-2"></i>{{ session('error') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
             </div>
         @endif
 
         @if($errors->any())
-            <div class="alert alert-danger alert-dismissible fade show rounded-3 shadow-sm mb-4">
-                <strong>Data belum valid.</strong>
+            <div class="alert alert-danger border-0 rounded-brand shadow-brand mb-4 qs-reveal">
+                <strong>
+                    <i class="fa fa-triangle-exclamation me-2"></i>Data belum valid.
+                </strong>
                 <ul class="mb-0 mt-2">
                     @foreach($errors->all() as $error)
                         <li>{{ $error }}</li>
                     @endforeach
                 </ul>
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
             </div>
         @endif
 
         @if(!empty($warningMessage))
-            <div class="alert alert-warning alert-dismissible fade show rounded-3 shadow-sm mb-4">
+            <div class="alert alert-warning alert-dismissible fade show border-0 rounded-brand shadow-brand mb-4 qs-reveal">
                 <i class="fa fa-triangle-exclamation me-2"></i>{{ $warningMessage }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
             </div>
         @endif
 
         @if($cartCollection->count())
             <div class="row g-4 align-items-start">
                 <div class="col-lg-8">
-                    <div class="card border-0 shadow-sm rounded-4">
+                    <div class="card border-0 rounded-brand shadow-brand-lg qs-reveal">
                         <div class="card-body p-4 p-lg-5">
-                            <div class="row g-3 align-items-center mb-4">
-                                <div class="col-lg">
-                                    <span class="badge bg-warning text-dark rounded-pill px-3 py-2 mb-3">
+                            <div class="d-flex flex-column flex-md-row justify-content-between gap-3 mb-4">
+                                <div>
+                                    <span class="badge badge-soft-brand rounded-pill px-3 py-2 mb-3">
                                         Daftar Item
                                     </span>
 
-                                    <h3 class="fw-bold text-dark mb-2">
+                                    <h2 class="fw-bold text-brand-dark mb-2">
                                         Item di Keranjang
-                                    </h3>
+                                    </h2>
 
-                                    <p class="text-muted mb-0">
-                                        Ubah jumlah pesanan, sistem akan menyimpan perubahan secara otomatis.
+                                    <p class="text-soft mb-0">
+                                        Ubah quantity jika diperlukan. Sistem akan menyimpan perubahan quantity secara otomatis.
                                     </p>
                                 </div>
 
-                                <div class="col-lg-auto">
-                                    <span class="badge bg-dark rounded-pill px-3 py-2">
-                                        {{ $cartCollection->count() }} item
-                                    </span>
-                                </div>
+                                <span class="badge bg-brand rounded-pill align-self-start px-3 py-2">
+                                    {{ $cartCollection->count() }} item
+                                </span>
                             </div>
 
-                            <div class="table-responsive">
-                                <table class="table table-bordered table-hover align-middle mb-0">
-                                    <thead class="table-light">
-                                        <tr>
-                                            <th>Item</th>
-                                            <th>Varian</th>
-                                            <th>Harga</th>
-                                            <th class="cart-qty-col">Qty</th>
-                                            <th>Total</th>
-                                            <th class="cart-action-col">Aksi</th>
-                                        </tr>
-                                    </thead>
+                            <div class="vstack gap-3 qs-stagger">
+                                @foreach($cartCollection as $cartItem)
+                                    @php
+                                        $item = $cartItem['item'];
+                                        $variant = $cartItem['variant'] ?? null;
+                                        $quantity = max(1, (int) ($cartItem['quantity'] ?? 1));
+                                        $maxQuantity = $cartItem['max_quantity'] ?? null;
+                                        $itemImage = $item->img ? asset('img_item_upload/' . $item->img) : asset('img_item_upload/default.jpg');
 
-                                    <tbody>
-                                        @foreach($cartCollection as $cartItem)
-                                            @php
-                                                $quantity = max(1, (int) ($cartItem['quantity'] ?? 1));
-                                                $maxQuantity = $cartItem['max_quantity'] ?? null;
-                                                $hasMaxQuantity = !is_null($maxQuantity) && $maxQuantity !== '';
-                                            @endphp
+                                        $typeLabel = match ($item->item_type ?? null) {
+                                            'baju_adat' => 'Baju Adat',
+                                            'aksesoris' => 'Aksesoris',
+                                            'jasa_rias' => 'Jasa Rias',
+                                            default => 'Item',
+                                        };
 
-                                            <tr>
-                                                <td>
-                                                    <div class="d-flex align-items-center gap-3">
-                                                        <div class="rounded-3 overflow-hidden bg-light flex-shrink-0">
-                                                            <img src="{{ asset('img_item_upload/' . ($cartItem['item']->img ?? 'default.jpg')) }}"
-                                                                 alt="{{ $cartItem['item']->name }}"
-                                                                 width="74"
-                                                                 height="74"
-                                                                 class="object-fit-cover"
-                                                                 onerror="this.onerror=null;this.src='{{ asset('img_item_upload/default.jpg') }}';">
-                                                        </div>
+                                        $typeIcon = match ($item->item_type ?? null) {
+                                            'baju_adat' => 'fa-shirt',
+                                            'aksesoris' => 'fa-crown',
+                                            'jasa_rias' => 'fa-wand-magic-sparkles',
+                                            default => 'fa-box',
+                                        };
+                                    @endphp
 
-                                                        <div>
-                                                            <div class="fw-bold text-dark">
-                                                                {{ $cartItem['item']->name }}
-                                                            </div>
+                                    <div class="cart-item-card rounded-brand border-cream bg-white p-3 p-md-4">
+                                        <div class="row g-3 align-items-center">
+                                            <div class="col-md-2">
+                                                <div class="ratio ratio-1x1 rounded-brand overflow-hidden bg-cream-soft">
+                                                    <img src="{{ $itemImage }}"
+                                                         alt="{{ $item->name }}"
+                                                         class="w-100 h-100 object-fit-cover"
+                                                         onerror="this.onerror=null;this.src='{{ asset('img_item_upload/default.jpg') }}';">
+                                                </div>
+                                            </div>
 
-                                                            <small class="text-muted">
-                                                                {{ $cartItem['item']->category->cat_name ?? '-' }}
-                                                            </small>
-                                                        </div>
-                                                    </div>
-                                                </td>
+                                            <div class="col-md-5">
+                                                <div class="d-flex flex-wrap gap-2 mb-2">
+                                                    <span class="catalog-chip">
+                                                        <i class="fa {{ $typeIcon }} me-1"></i>{{ $typeLabel }}
+                                                    </span>
 
-                                                <td>
-                                                    @if($cartItem['variant'])
-                                                        <div class="fw-semibold text-dark">
-                                                            {{ $cartItem['variant']->size ?? '-' }}
-                                                            @if($cartItem['variant']->color)
-                                                                / {{ $cartItem['variant']->color }}
-                                                            @endif
-                                                        </div>
-
-                                                        <small class="text-muted">
-                                                            @if(!is_null($cartItem['date_available_stock'] ?? null))
-                                                                Tersedia pada tanggal sewa: {{ $cartItem['date_available_stock'] }}
-                                                            @else
-                                                                Stok siap sewa: {{ $cartItem['variant']->available_stock }}
-                                                            @endif
-                                                        </small>
+                                                    @if($variant)
+                                                        <span class="catalog-chip catalog-chip-primary">
+                                                            Varian
+                                                        </span>
                                                     @else
-                                                        <span class="badge bg-light text-dark border rounded-pill">
-                                                            Tanpa varian
+                                                        <span class="catalog-chip catalog-chip-success">
+                                                            Tanpa Varian
                                                         </span>
                                                     @endif
-                                                </td>
+                                                </div>
 
-                                                <td>
-                                                    <span class="text-dark">
-                                                        Rp{{ number_format($cartItem['price'], 0, ',', '.') }}
-                                                    </span>
-                                                </td>
+                                                <h5 class="fw-bold text-brand-dark mb-1">
+                                                    {{ $item->name }}
+                                                </h5>
 
-                                                <td>
-                                                    <form action="{{ route('cart.update', $cartItem['key']) }}"
-                                                          method="POST"
-                                                          class="cart-auto-update-form">
-                                                        @csrf
+                                                <div class="text-soft small">
+                                                    @if($variant)
+                                                        Ukuran: {{ $variant->size ?? '-' }}
+                                                        @if($variant->color)
+                                                            / Warna: {{ $variant->color }}
+                                                        @endif
+                                                    @else
+                                                        Layanan atau item tanpa pilihan varian.
+                                                    @endif
+                                                </div>
 
-                                                        <div class="input-group input-group-sm">
-                                                            <button type="button"
-                                                                    class="btn btn-outline-dark cart-qty-minus"
-                                                                    aria-label="Kurangi jumlah">
-                                                                <i class="fa fa-minus"></i>
-                                                            </button>
-
-                                                            <input type="number"
-                                                                   name="quantity"
-                                                                   min="1"
-                                                                   @if($hasMaxQuantity)
-                                                                       max="{{ $maxQuantity }}"
-                                                                   @endif
-                                                                   value="{{ $quantity }}"
-                                                                   data-original-value="{{ $quantity }}"
-                                                                   class="form-control text-center cart-qty-input">
-
-                                                            <button type="button"
-                                                                    class="btn btn-outline-dark cart-qty-plus"
-                                                                    aria-label="Tambah jumlah">
-                                                                <i class="fa fa-plus"></i>
-                                                            </button>
-                                                        </div>
-
-                                                        <small class="text-muted d-block mt-1 cart-qty-status">
-                                                            Otomatis tersimpan
-                                                        </small>
-                                                    </form>
-                                                </td>
-
-                                                <td>
-                                                    <strong class="text-dark">
-                                                        Rp{{ number_format($cartItem['total_price'], 0, ',', '.') }}
+                                                <div class="text-soft small mt-1">
+                                                    Harga satuan:
+                                                    <strong class="text-brand-dark">
+                                                        {{ $formatPrice($cartItem['price'] ?? 0) }}
                                                     </strong>
-                                                </td>
+                                                </div>
+                                            </div>
 
-                                                <td>
-                                                    <form action="{{ route('cart.remove', $cartItem['key']) }}"
-                                                          method="POST"
-                                                          onsubmit="return confirm('Hapus item ini dari keranjang?')">
-                                                        @csrf
-                                                        @method('DELETE')
+                                            <div class="col-md-3">
+                                                <form action="{{ route('cart.update', $cartItem['key']) }}"
+                                                      method="POST"
+                                                      class="cart-auto-update-form mb-2">
+                                                    @csrf
 
-                                                        <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill">
-                                                            <i class="fa fa-trash me-1"></i>Hapus
+                                                    <label class="form-label small fw-semibold text-brand-dark">
+                                                        Quantity
+                                                    </label>
+
+                                                    <div class="input-group">
+                                                        <button type="button" class="btn btn-brand-outline cart-qty-minus rounded-start-pill">
+                                                            <i class="fa fa-minus"></i>
                                                         </button>
-                                                    </form>
-                                                </td>
-                                            </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
+
+                                                        <input type="number"
+                                                               name="quantity"
+                                                               min="1"
+                                                               @if($maxQuantity)
+                                                                   max="{{ $maxQuantity }}"
+                                                               @endif
+                                                               value="{{ $quantity }}"
+                                                               data-original-value="{{ $quantity }}"
+                                                               class="form-control text-center cart-qty-input">
+
+                                                        <button type="button" class="btn btn-brand-outline cart-qty-plus rounded-end-pill">
+                                                            <i class="fa fa-plus"></i>
+                                                        </button>
+                                                    </div>
+
+                                                    <small class="cart-qty-status text-soft d-block mt-2">
+                                                        @if($maxQuantity)
+                                                            Maks. {{ $maxQuantity }} tersedia
+                                                        @else
+                                                            Qty siap diperbarui
+                                                        @endif
+                                                    </small>
+                                                </form>
+                                            </div>
+
+                                            <div class="col-md-2 text-md-end">
+                                                <div class="fw-bold text-brand mb-3">
+                                                    {{ $formatPrice($cartItem['total_price'] ?? 0) }}
+                                                </div>
+
+                                                <form action="{{ route('cart.remove', $cartItem['key']) }}"
+                                                      method="POST"
+                                                      onsubmit="return confirm('Hapus item ini dari keranjang?')">
+                                                    @csrf
+                                                    @method('DELETE')
+
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">
+                                                        <i class="fa fa-trash me-1"></i>Hapus
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        </div>
+                                    </div>
+                                @endforeach
                             </div>
 
-                            <div class="d-flex flex-wrap gap-2 mt-4">
-                                <a href="{{ route('catalog') }}" class="btn btn-outline-dark rounded-pill px-4">
-                                    <i class="fa fa-arrow-left me-2"></i>Tambah Item Lagi
+                            <div class="d-flex flex-column flex-md-row justify-content-between gap-2 mt-4">
+                                <a href="{{ route('catalog') }}" class="btn btn-brand-outline rounded-pill px-4 py-3">
+                                    <i class="fa fa-plus me-2"></i>Tambah Item Lain
                                 </a>
 
                                 <form action="{{ route('cart.clear') }}"
                                       method="POST"
-                                      onsubmit="return confirm('Kosongkan seluruh keranjang?')">
+                                      onsubmit="return confirm('Kosongkan semua item di keranjang?')">
                                     @csrf
                                     @method('DELETE')
 
-                                    <button type="submit" class="btn btn-outline-danger rounded-pill px-4">
+                                    <button type="submit" class="btn btn-outline-danger rounded-pill px-4 py-3">
                                         <i class="fa fa-trash me-2"></i>Kosongkan Keranjang
                                     </button>
                                 </form>
@@ -259,160 +367,169 @@
                 </div>
 
                 <div class="col-lg-4">
-                    <div class="position-sticky" style="top: 90px;">
-                        <div class="card border-0 shadow-sm rounded-4 mb-4">
-                            <div class="card-body p-4">
-                                <span class="badge bg-warning text-dark rounded-pill px-3 py-2 mb-3">
-                                    Tanggal Sewa
-                                </span>
+                    <div id="tanggal-sewa" class="card border-0 rounded-brand shadow-brand-lg mb-4 qs-reveal">
+                        <div class="card-body p-4">
+                            <span class="badge badge-soft-brand rounded-pill px-3 py-2 mb-3">
+                                Tanggal Sewa
+                            </span>
 
-                                <h4 class="fw-bold text-dark mb-3">
-                                    Jadwal Keranjang
-                                </h4>
+                            <h4 class="fw-bold text-brand-dark mb-3">
+                                Atur Jadwal Sewa
+                            </h4>
 
+                            @if($rentalDates)
+                                <div class="alert alert-success rounded-brand">
+                                    <strong class="d-block mb-1">
+                                        <i class="fa fa-circle-check me-2"></i>Tanggal aktif
+                                    </strong>
+                                    <span class="small">
+                                        {{ $formatDate($rentalDates['rental_start'] ?? null) }}
+                                        sampai
+                                        {{ $formatDate($rentalDates['rental_end'] ?? null) }}
+                                    </span>
+                                </div>
+                            @else
+                                <div class="alert alert-warning rounded-brand">
+                                    <strong class="d-block mb-1">
+                                        <i class="fa fa-calendar-days me-2"></i>Tanggal belum dipilih
+                                    </strong>
+                                    <span class="small">
+                                        Isi tanggal terlebih dahulu agar bisa lanjut checkout.
+                                    </span>
+                                </div>
+                            @endif
+
+                            <form action="{{ route('cart.updateDates') }}" method="POST">
+                                @csrf
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold text-brand-dark">
+                                        Mulai Sewa <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="date"
+                                           name="rental_start"
+                                           value="{{ $rentalStartValue }}"
+                                           min="{{ $todayDate }}"
+                                           class="form-control rounded-pill py-3"
+                                           required>
+                                </div>
+
+                                <div class="mb-4">
+                                    <label class="form-label fw-bold text-brand-dark">
+                                        Selesai Sewa <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="date"
+                                           name="rental_end"
+                                           value="{{ $rentalEndValue }}"
+                                           min="{{ $todayDate }}"
+                                           class="form-control rounded-pill py-3"
+                                           required>
+                                </div>
+
+                                <button type="submit" class="btn btn-brand-outline rounded-pill w-100 py-3">
+                                    <i class="fa fa-calendar-check me-2"></i>Update Tanggal
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div class="card border-0 rounded-brand shadow-brand-lg mb-4 qs-reveal">
+                        <div class="card-body p-4">
+                            <span class="badge badge-soft-brand rounded-pill px-3 py-2 mb-3">
+                                Ringkasan
+                            </span>
+
+                            <h4 class="fw-bold text-brand-dark mb-4">
+                                Total Keranjang
+                            </h4>
+
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <span class="text-soft">Jenis Item</span>
+                                <strong class="text-brand-dark">{{ $cartCollection->count() }} item</strong>
+                            </div>
+
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <span class="text-soft">Total Qty</span>
+                                <strong class="text-brand-dark">{{ $totalQuantity }}</strong>
+                            </div>
+
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <span class="text-soft">Subtotal</span>
+                                <strong class="text-brand-dark">{{ $formatPrice($subtotal ?? 0) }}</strong>
+                            </div>
+
+                            <hr>
+
+                            <div class="d-flex justify-content-between align-items-center mb-4">
+                                <span class="fw-bold text-brand-dark">Total</span>
+                                <strong class="fs-4 text-brand">
+                                    {{ $formatPrice($subtotal ?? 0) }}
+                                </strong>
+                            </div>
+
+                            <div class="d-grid gap-2">
                                 @if($rentalDates)
-                                    <div class="alert alert-success rounded-4 mb-4">
-                                        <small class="d-block text-muted mb-1">
-                                            Tanggal sewa yang akan dibawa ke checkout:
-                                        </small>
-
-                                        <strong>
-                                            {{ \Carbon\Carbon::parse($rentalDates['rental_start'])->format('d-m-Y') }}
-                                            sampai
-                                            {{ \Carbon\Carbon::parse($rentalDates['rental_end'])->format('d-m-Y') }}
-                                        </strong>
-                                    </div>
+                                    <a href="{{ route('checkout.cart.show') }}" class="btn btn-brand rounded-pill py-3">
+                                        <i class="fa fa-credit-card me-2"></i>Lanjut Checkout
+                                    </a>
                                 @else
-                                    <div class="alert alert-warning rounded-4 mb-4">
-                                        <small>
-                                            Tanggal sewa belum dipilih. Isi tanggal di bawah agar stok bisa dicek sebelum checkout.
-                                        </small>
-                                    </div>
+                                    <a href="#tanggal-sewa" class="btn btn-secondary rounded-pill py-3">
+                                        <i class="fa fa-calendar me-2"></i>Pilih Tanggal Dulu
+                                    </a>
                                 @endif
-
-                                <form action="{{ route('cart.updateDates') }}" method="POST">
-                                    @csrf
-
-                                    <div class="mb-3">
-                                        <label class="form-label fw-semibold">
-                                            Mulai Sewa <span class="text-danger">*</span>
-                                        </label>
-                                        <input type="date"
-                                               name="rental_start"
-                                               value="{{ $rentalStartValue }}"
-                                               min="{{ $todayDate }}"
-                                               class="form-control rounded-3"
-                                               required>
-                                    </div>
-
-                                    <div class="mb-3">
-                                        <label class="form-label fw-semibold">
-                                            Selesai Sewa <span class="text-danger">*</span>
-                                        </label>
-                                        <input type="date"
-                                               name="rental_end"
-                                               value="{{ $rentalEndValue }}"
-                                               min="{{ $todayDate }}"
-                                               class="form-control rounded-3"
-                                               required>
-                                    </div>
-
-                                    <button type="submit" class="btn btn-outline-dark rounded-pill w-100">
-                                        <i class="fa fa-calendar-check me-2"></i>Update Tanggal Sewa
-                                    </button>
-                                </form>
                             </div>
+
+                            <small class="text-soft d-block mt-3">
+                                Sistem akan mengecek ulang stok berdasarkan tanggal sewa saat checkout dibuat.
+                            </small>
                         </div>
+                    </div>
 
-                        <div class="card border-0 shadow-sm rounded-4 mb-4">
-                            <div class="card-body p-4">
-                                <span class="badge bg-warning text-dark rounded-pill px-3 py-2 mb-3">
-                                    Ringkasan Pesanan
-                                </span>
+                    <div class="card border-0 rounded-brand shadow-brand qs-reveal">
+                        <div class="card-body p-4">
+                            <span class="badge badge-soft-brand rounded-pill px-3 py-2 mb-3">
+                                Info Checkout
+                            </span>
 
-                                <h4 class="fw-bold text-dark mb-4">
-                                    Total Keranjang
-                                </h4>
-
-                                <div class="d-flex justify-content-between align-items-center mb-3">
-                                    <span class="text-muted">Jumlah Item</span>
-                                    <strong class="text-dark">
-                                        {{ $cartCollection->count() }} item
-                                    </strong>
-                                </div>
-
-                                <div class="d-flex justify-content-between align-items-center mb-3">
-                                    <span class="text-muted">Subtotal</span>
-                                    <strong class="text-dark">
-                                        Rp{{ number_format($subtotal ?? 0, 0, ',', '.') }}
-                                    </strong>
-                                </div>
-
-                                <hr>
-
-                                <div class="d-flex justify-content-between align-items-center mb-4">
-                                    <span class="fw-bold text-dark">Total</span>
-                                    <strong class="fs-5 text-dark">
-                                        Rp{{ number_format($subtotal ?? 0, 0, ',', '.') }}
-                                    </strong>
-                                </div>
-
-                                <div class="d-grid gap-2">
-                                    @if($rentalDates)
-                                        <a href="{{ route('checkout.cart.show') }}" class="btn btn-dark rounded-pill py-3">
-                                            <i class="fa fa-credit-card me-2"></i>Lanjut Checkout
-                                        </a>
-                                    @else
-                                        <button type="button" class="btn btn-secondary rounded-pill py-3" disabled>
-                                            <i class="fa fa-calendar me-2"></i>Pilih Tanggal Dulu
-                                        </button>
-                                    @endif
-                                </div>
-
-                                <small class="text-muted d-block mt-3">
-                                    Sistem akan mengecek ulang stok sesuai tanggal sewa saat checkout dibuat.
-                                </small>
-                            </div>
-                        </div>
-
-                        <div class="card border-0 shadow-sm rounded-4">
-                            <div class="card-body p-4">
-                                <span class="badge bg-warning text-dark rounded-pill px-3 py-2 mb-3">
-                                    Info Checkout
-                                </span>
-
-                                <ol class="text-muted mb-0 ps-3">
-                                    <li>Periksa item dan varian.</li>
-                                    <li>Pastikan tanggal sewa sudah benar.</li>
-                                    <li>Ubah jumlah jika diperlukan.</li>
-                                    <li>Lanjut checkout dan pilih pembayaran.</li>
-                                </ol>
-                            </div>
+                            <ol class="text-soft mb-0 ps-3">
+                                <li>Periksa item dan varian.</li>
+                                <li>Pastikan tanggal sewa sudah benar.</li>
+                                <li>Ubah jumlah jika diperlukan.</li>
+                                <li>Lanjut checkout dan pilih pembayaran.</li>
+                            </ol>
                         </div>
                     </div>
                 </div>
             </div>
         @else
-            <div class="card border-0 shadow-sm rounded-4">
+            <div class="card border-0 rounded-brand shadow-brand-lg qs-reveal">
                 <div class="card-body text-center p-5">
-                    <div class="display-5 text-muted mb-3">
+                    <div class="empty-icon mb-3">
                         <i class="fa fa-cart-shopping"></i>
                     </div>
 
-                    <h4 class="fw-bold text-dark mb-2">
-                        Keranjang masih kosong
-                    </h4>
+                    <h3 class="fw-bold text-brand-dark mb-2">
+                        Keranjang Masih Kosong
+                    </h3>
 
-                    <p class="text-muted mb-4">
-                        Silakan pilih item dari katalog atau gunakan fitur rekomendasi paket.
+                    <p class="text-soft mx-auto max-w-760 mb-4">
+                        Silakan pilih item dari katalog, aksesoris, jasa rias, atau gunakan fitur rekomendasi paket.
                     </p>
 
                     <div class="d-flex justify-content-center flex-wrap gap-2">
-                        <a href="{{ route('catalog') }}" class="btn btn-dark rounded-pill px-4 py-3">
+                        <a href="{{ route('catalog') }}" class="btn btn-brand rounded-pill px-4 py-3">
                             <i class="fa fa-shirt me-2"></i>Ke Katalog
                         </a>
 
-                        <a href="{{ route('recommendation.index') }}" class="btn btn-outline-dark rounded-pill px-4 py-3">
+                        <a href="{{ route('accessories.index') }}" class="btn btn-brand-outline rounded-pill px-4 py-3">
+                            <i class="fa fa-crown me-2"></i>Aksesoris
+                        </a>
+
+                        <a href="{{ route('rias.index') }}" class="btn btn-brand-outline rounded-pill px-4 py-3">
+                            <i class="fa fa-wand-magic-sparkles me-2"></i>Jasa Rias
+                        </a>
+
+                        <a href="{{ route('recommendation.index') }}" class="btn btn-brand-outline rounded-pill px-4 py-3">
                             <i class="fa fa-gift me-2"></i>Cari Rekomendasi
                         </a>
                     </div>
@@ -455,7 +572,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         status.textContent = message;
-        status.classList.remove('text-muted', 'text-success', 'text-danger', 'text-warning');
+        status.classList.remove('text-soft', 'text-muted', 'text-success', 'text-danger', 'text-warning');
 
         if (type === 'success') {
             status.classList.add('text-success');
@@ -463,8 +580,10 @@ document.addEventListener('DOMContentLoaded', function () {
             status.classList.add('text-danger');
         } else if (type === 'warning') {
             status.classList.add('text-warning');
-        } else {
+        } else if (type === 'muted') {
             status.classList.add('text-muted');
+        } else {
+            status.classList.add('text-soft');
         }
     }
 

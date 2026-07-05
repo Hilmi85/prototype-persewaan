@@ -37,6 +37,62 @@
         Pembayaran cash dapat diverifikasi manual oleh admin. Pembayaran QRIS diperbarui otomatis melalui notifikasi Midtrans jika webhook sudah aktif.
     </div>
 
+    <div class="card border mb-4">
+        <div class="card-body">
+            <form action="{{ route('payments.index') }}" method="GET">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label">Cari</label>
+                        <input type="text"
+                            name="search"
+                            class="form-control"
+                            value="{{ request('search') }}"
+                            placeholder="Kode payment / order / customer / ref">
+                    </div>
+
+                    <div class="col-md-2">
+                        <label class="form-label">Metode</label>
+                        <select name="method" class="form-select">
+                            <option value="">Semua</option>
+                            <option value="tunai" {{ request('method') == 'tunai' ? 'selected' : '' }}>Tunai</option>
+                            <option value="qris" {{ request('method') == 'qris' ? 'selected' : '' }}>QRIS</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-2">
+                        <label class="form-label">Status</label>
+                        <select name="payment_status" class="form-select">
+                            <option value="">Semua</option>
+                            <option value="pending" {{ request('payment_status') == 'pending' ? 'selected' : '' }}>Pending</option>
+                            <option value="paid" {{ request('payment_status') == 'paid' ? 'selected' : '' }}>Paid</option>
+                            <option value="failed" {{ request('payment_status') == 'failed' ? 'selected' : '' }}>Failed</option>
+                            <option value="expired" {{ request('payment_status') == 'expired' ? 'selected' : '' }}>Expired</option>
+                            <option value="refunded" {{ request('payment_status') == 'refunded' ? 'selected' : '' }}>Refunded</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">Tanggal Payment</label>
+                        <div class="input-group">
+                            <input type="date" name="date_from" class="form-control" value="{{ request('date_from') }}">
+                            <input type="date" name="date_to" class="form-control" value="{{ request('date_to') }}">
+                        </div>
+                    </div>
+
+                    <div class="col-md-12 d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-search me-1"></i>Filter
+                        </button>
+
+                        <a href="{{ route('payments.index') }}" class="btn btn-light">
+                            Reset
+                        </a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <div class="table-responsive">
         <table class="table table-striped table-hover align-middle mb-0">
             <thead>
@@ -57,7 +113,7 @@
             <tbody>
                 @forelse($payments as $index => $payment)
                     <tr>
-                        <td>{{ $index + 1 }}</td>
+                        <td>{{ $payments->firstItem() + $index }}</td>
 
                         <td class="fw-semibold">{{ $payment->payment_code }}</td>
 
@@ -136,6 +192,13 @@
             </tbody>
         </table>
     </div>
+
+    @if($payments->hasPages())
+        <div class="mt-3">
+            {{ $payments->links() }}
+        </div>
+    @endif
+    
 </div>
 </div>
 </section>

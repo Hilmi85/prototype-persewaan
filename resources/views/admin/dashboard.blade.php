@@ -641,13 +641,18 @@
                         </div>
 
                         <div class="d-flex justify-content-between mb-2">
-                            <span class="text-muted">Stok Tersedia</span>
+                            <span class="text-muted">Stok Siap Sewa Global</span>
                             <strong class="text-success">{{ number_format($availableStock ?? 0, 0, ',', '.') }}</strong>
                         </div>
 
                         <div class="d-flex justify-content-between mb-2">
-                            <span class="text-muted">Tersewa/Dipesan</span>
+                            <span class="text-muted">Dipesan Hari Ini</span>
                             <strong class="text-warning">{{ number_format($rentedStock ?? 0, 0, ',', '.') }}</strong>
+                        </div>
+
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="text-muted">Tersedia Hari Ini</span>
+                            <strong class="text-primary">{{ number_format($availableTodayStock ?? 0, 0, ',', '.') }}</strong>
                         </div>
 
                         <hr>

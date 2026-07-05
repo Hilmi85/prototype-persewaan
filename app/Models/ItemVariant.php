@@ -36,4 +36,9 @@ class ItemVariant extends Model
     {
         return $this->hasMany(OrderItemVariant::class);
     }
+
+    public function stockMovements()
+    {
+        return $this->hasMany(StockMovement::class);
+    }
 }

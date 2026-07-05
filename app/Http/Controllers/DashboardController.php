@@ -8,10 +8,11 @@ use App\Models\ItemVariant;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\RentalBooking;
+use App\Services\RentalAvailabilityService;
 
 class DashboardController extends Controller
 {
-    public function index()
+    public function index(RentalAvailabilityService $availabilityService)
     {
         $today = now()->toDateString();
         $monthStart = now()->startOfMonth();
@@ -86,22 +87,36 @@ class DashboardController extends Controller
             ])
             ->count();
 
-        $totalVariants = ItemVariant::count();
+        $variants = ItemVariant::where('is_active', true)->get();
 
-        $totalStock = ItemVariant::sum('stock');
+        $totalVariants = $variants->count();
 
-        $availableStock = ItemVariant::sum('available_stock');
+        $totalStock = (int) $variants->sum('stock');
 
-        $rentedStock = max(0, (int) $totalStock - (int) $availableStock);
+        $availableStock = (int) $variants->sum(function ($variant) {
+            return min((int) $variant->stock, (int) $variant->available_stock);
+        });
 
-        $lowStockVariants = ItemVariant::where('is_active', true)
-            ->where('available_stock', '>', 0)
-            ->where('available_stock', '<=', 2)
-            ->count();
+        $rentedStock = (int) $variants->sum(function ($variant) use ($availabilityService, $today) {
+            return $availabilityService->reservedQuantity($variant, $today, $today);
+        });
 
-        $emptyStockVariants = ItemVariant::where('is_active', true)
-            ->where('available_stock', '<=', 0)
-            ->count();
+        $availableTodayStock = max(0, $availableStock - $rentedStock);
+
+        $lowStockVariants = $variants->filter(function ($variant) use ($availabilityService, $today) {
+            $baseStock = max(0, min((int) $variant->stock, (int) $variant->available_stock));
+            $reservedToday = $availabilityService->reservedQuantity($variant, $today, $today);
+            $availableToday = max(0, $baseStock - $reservedToday);
+
+            return $availableToday > 0 && $availableToday <= 2;
+        })->count();
+
+        $emptyStockVariants = $variants->filter(function ($variant) use ($availabilityService, $today) {
+            $baseStock = max(0, min((int) $variant->stock, (int) $variant->available_stock));
+            $reservedToday = $availabilityService->reservedQuantity($variant, $today, $today);
+
+            return max(0, $baseStock - $reservedToday) <= 0;
+        })->count();
 
         $recentOrders = Order::with(['user', 'payments', 'rentalBookings'])
             ->latest()
@@ -154,6 +169,7 @@ class DashboardController extends Controller
             'totalVariants',
             'totalStock',
             'availableStock',
+            'availableTodayStock',
             'rentedStock',
             'lowStockVariants',
             'emptyStockVariants',
