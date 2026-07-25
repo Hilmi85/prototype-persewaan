@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class RecommendationRule extends Model
 {
@@ -24,13 +26,25 @@ class RecommendationRule extends Model
     ];
 
     protected $casts = [
+        'bundle_id' => 'integer',
         'butuh_rias' => 'boolean',
         'priority' => 'integer',
         'is_active' => 'boolean',
     ];
 
-    public function bundle()
+    /**
+     * Setiap rule menghasilkan satu bundle.
+     */
+    public function bundle(): BelongsTo
     {
         return $this->belongsTo(Bundle::class);
+    }
+
+    /**
+     * Scope untuk mengambil rule aktif.
+     */
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->where('is_active', true);
     }
 }

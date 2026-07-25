@@ -1,157 +1,358 @@
 @extends('admin.layouts.master')
+
 @section('title', 'Data Bundle')
 
 @section('content')
+@php
+    $bundleList = collect($bundles ?? []);
+@endphp
+
 <div class="page-heading">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
         <div>
             <h3>Data Bundle</h3>
+
             <p class="text-muted mb-0">
-                Kelola paket bundling sebagai output dari sistem rekomendasi.
+                Kelola paket bundling sebagai output sistem rekomendasi.
             </p>
         </div>
 
-        <a href="{{ route('bundles.create') }}" class="btn btn-primary">
-            <i class="bi bi-plus-circle me-1"></i>Tambah Bundle
+        <a
+            href="{{ route('bundles.create') }}"
+            class="btn btn-primary"
+        >
+            <i class="bi bi-plus-circle me-1"></i>
+            Tambah Bundle
         </a>
     </div>
 </div>
 
 <div class="page-content">
-<section class="section">
-<div class="card">
-<div class="card-header">
-    <h4 class="card-title">Daftar Bundle</h4>
-</div>
+    <section class="section">
+        @if(session('success'))
+            <div class="alert alert-success alert-dismissible fade show">
+                <i class="bi bi-check-circle me-1"></i>
 
-<div class="card-body">
-    @if(session('success'))
-        <div class="alert alert-success alert-dismissible fade show">
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                {{ session('success') }}
+
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="alert"
+                    aria-label="Tutup"
+                ></button>
+            </div>
+        @endif
+
+        @if(session('error'))
+            <div class="alert alert-danger alert-dismissible fade show">
+                <i class="bi bi-exclamation-triangle me-1"></i>
+
+                {{ session('error') }}
+
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="alert"
+                    aria-label="Tutup"
+                ></button>
+            </div>
+        @endif
+
+        <div class="alert alert-info border-0">
+            <div class="d-flex gap-3">
+                <i class="bi bi-shield-check fs-4"></i>
+
+                <div>
+                    <strong>
+                        Perlindungan data bundle
+                    </strong>
+
+                    <div class="small mt-1">
+                        Bundle yang sudah dipakai oleh rule atau
+                        transaksi tidak dihapus permanen. Bundle
+                        tersebut hanya dinonaktifkan agar basis
+                        pengetahuan dan riwayat transaksi tetap aman.
+                    </div>
+                </div>
+            </div>
         </div>
-    @endif
 
-    <div class="alert alert-light border">
-        <strong>Catatan:</strong>
-        Bundle berisi beberapa item layanan. Rule rekomendasi diatur pada menu <strong>Recommendation Rule</strong>.
-        Varian/ukuran item tidak disimpan langsung di bundle, tetapi dicek dari data item variant saat paket ditampilkan.
-    </div>
+        <div class="card">
+            <div class="card-header">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <h4 class="card-title mb-1">
+                            Daftar Bundle
+                        </h4>
 
-    <div class="table-responsive">
-        <table class="table table-striped table-hover align-middle mb-0">
-            <thead>
-                <tr>
-                    <th>No</th>
-                    <th>Kode</th>
-                    <th>Nama Bundle</th>
-                    <th>Rule Utama</th>
-                    <th>Isi Item</th>
-                    <th>Harga</th>
-                    <th>Custom</th>
-                    <th>Status</th>
-                    <th style="width: 160px;">Aksi</th>
-                </tr>
-            </thead>
+                        <p class="text-muted small mb-0">
+                            Rule rekomendasi dikelola melalui menu
+                            <strong>Recommendation Rule</strong>.
+                        </p>
+                    </div>
 
-            <tbody>
-                @forelse($bundles as $index => $bundle)
-                    <tr>
-                        <td>{{ $index + 1 }}</td>
+                    <span class="badge bg-light text-dark border">
+                        {{ $bundleList->count() }} data
+                    </span>
+                </div>
+            </div>
 
-                        <td class="fw-semibold">
-                            {{ $bundle->bundle_code ?? '-' }}
-                        </td>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th style="width: 60px;">
+                                    No.
+                                </th>
 
-                        <td>
-                            <div class="fw-semibold">
-                                {{ $bundle->bundle_name ?? '-' }}
-                            </div>
+                                <th>
+                                    Kode dan Nama
+                                </th>
 
-                            @if($bundle->description)
-                                <small class="text-muted">
-                                    {{ \Illuminate\Support\Str::limit($bundle->description, 65) }}
-                                </small>
-                            @endif
-                        </td>
+                                <th>
+                                    Isi Bundle
+                                </th>
 
-                        <td>
-                            <div class="small">
-                                <div>Acara: <strong>{{ $bundle->jenis_acara ?? '-' }}</strong></div>
-                                <div>Adat: <strong>{{ $bundle->kategori_adat ?? '-' }}</strong></div>
-                                <div>Gender: <strong>{{ $bundle->gender ?? '-' }}</strong></div>
-                                <div>Rias: <strong>{{ $bundle->butuh_rias ? 'Ya' : 'Tidak' }}</strong></div>
-                                <div>Budget: <strong>{{ $bundle->budget_category ?? '-' }}</strong></div>
-                            </div>
-                        </td>
+                                <th>
+                                    Harga
+                                </th>
 
-                        <td>
-                            @if($bundle->bundleItems->count())
-                                <span class="badge bg-light text-dark border mb-1">
-                                    {{ $bundle->bundleItems->count() }} item
-                                </span>
+                                <th>
+                                    Penggunaan
+                                </th>
 
-                                <div class="small text-muted">
-                                    {{ $bundle->bundleItems->take(3)->map(fn ($bundleItem) => $bundleItem->item->name ?? null)->filter()->implode(', ') }}
+                                <th>
+                                    Jenis
+                                </th>
 
-                                    @if($bundle->bundleItems->count() > 3)
-                                        ...
-                                    @endif
-                                </div>
-                            @else
-                                <span class="badge bg-warning text-dark">Belum ada item</span>
-                            @endif
-                        </td>
+                                <th>
+                                    Status
+                                </th>
 
-                        <td>
-                            Rp{{ number_format($bundle->price ?? 0, 0, ',', '.') }}
-                        </td>
+                                <th style="width: 180px;">
+                                    Aksi
+                                </th>
+                            </tr>
+                        </thead>
 
-                        <td>
-                            @if($bundle->is_custom)
-                                <span class="badge bg-warning text-dark">Ya</span>
-                            @else
-                                <span class="badge bg-light text-dark border">Tidak</span>
-                            @endif
-                        </td>
+                        <tbody>
+                            @forelse($bundleList as $index => $bundle)
+                                @php
+                                    $itemCount =
+                                        $bundle->bundleItems
+                                            ->count();
 
-                        <td>
-                            @if($bundle->is_active)
-                                <span class="badge bg-primary">Aktif</span>
-                            @else
-                                <span class="badge bg-secondary">Nonaktif</span>
-                            @endif
-                        </td>
+                                    $ruleCount = (int) (
+                                        $bundle
+                                            ->recommendation_rules_count
+                                        ?? 0
+                                    );
 
-                        <td>
-                            <div class="d-flex gap-2">
-                                <a href="{{ route('bundles.edit', $bundle->id) }}" class="btn btn-sm btn-warning">
-                                    <i class="bi bi-pencil-square"></i>
-                                </a>
+                                    $activeRuleCount = (int) (
+                                        $bundle
+                                            ->active_recommendation_rules_count
+                                        ?? 0
+                                    );
 
-                                <form action="{{ route('bundles.destroy', $bundle->id) }}" method="POST" onsubmit="return confirm('Yakin ingin menghapus bundle ini?')">
-                                    @csrf
-                                    @method('DELETE')
+                                    $orderCount = (int) (
+                                        $bundle
+                                            ->order_bundles_count
+                                        ?? 0
+                                    );
 
-                                    <button type="submit" class="btn btn-sm btn-danger">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
-                                </form>
-                            </div>
-                        </td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="9" class="text-center text-muted py-4">
-                            Belum ada data bundle.
-                        </td>
-                    </tr>
-                @endforelse
-            </tbody>
-        </table>
-    </div>
-</div>
-</div>
-</section>
+                                    $hasHistory =
+                                        $ruleCount > 0
+                                        || $orderCount > 0;
+
+                                    $confirmMessage =
+                                        $hasHistory
+                                            ? 'Bundle sudah memiliki riwayat. Sistem tidak akan menghapus permanen, tetapi akan menonaktifkannya. Lanjutkan?'
+                                            : 'Bundle belum pernah digunakan dan akan dihapus permanen. Lanjutkan?';
+                                @endphp
+
+                                <tr>
+                                    <td>
+                                        {{ $index + 1 }}
+                                    </td>
+
+                                    <td>
+                                        <div class="fw-semibold">
+                                            {{ $bundle->bundle_code ?? '-' }}
+                                        </div>
+
+                                        <div>
+                                            {{ $bundle->bundle_name ?? '-' }}
+                                        </div>
+
+                                        @if($bundle->description)
+                                            <small class="text-muted d-block mt-1">
+                                                {{ \Illuminate\Support\Str::limit(
+                                                    $bundle->description,
+                                                    75
+                                                ) }}
+                                            </small>
+                                        @endif
+                                    </td>
+
+                                    <td>
+                                        @if($itemCount > 0)
+                                            <span class="badge bg-light text-dark border mb-1">
+                                                {{ $itemCount }} item
+                                            </span>
+
+                                            <div class="small text-muted">
+                                                {{ $bundle->bundleItems
+                                                    ->take(3)
+                                                    ->map(
+                                                        fn ($bundleItem) =>
+                                                            $bundleItem
+                                                                ->item
+                                                                ->name
+                                                            ?? null
+                                                    )
+                                                    ->filter()
+                                                    ->implode(', ') }}
+
+                                                @if($itemCount > 3)
+                                                    ...
+                                                @endif
+                                            </div>
+                                        @else
+                                            <span class="badge bg-warning text-dark">
+                                                Belum ada item
+                                            </span>
+                                        @endif
+                                    </td>
+
+                                    <td class="fw-semibold">
+                                        Rp{{ number_format(
+                                            (float) (
+                                                $bundle->price
+                                                ?? 0
+                                            ),
+                                            0,
+                                            ',',
+                                            '.'
+                                        ) }}
+                                    </td>
+
+                                    <td>
+                                        <div class="d-flex flex-column gap-1">
+                                            <span class="badge bg-light text-dark border align-self-start">
+                                                {{ $ruleCount }} rule
+                                            </span>
+
+                                            @if($activeRuleCount > 0)
+                                                <span class="badge bg-success align-self-start">
+                                                    {{ $activeRuleCount }}
+                                                    rule aktif
+                                                </span>
+                                            @endif
+
+                                            <span class="badge bg-light text-dark border align-self-start">
+                                                {{ $orderCount }} transaksi
+                                            </span>
+                                        </div>
+                                    </td>
+
+                                    <td>
+                                        @if((bool) $bundle->is_custom)
+                                            <span class="badge bg-warning text-dark">
+                                                Paket Custom
+                                            </span>
+                                        @else
+                                            <span class="badge bg-primary">
+                                                Paket Reguler
+                                            </span>
+                                        @endif
+                                    </td>
+
+                                    <td>
+                                        @if((bool) $bundle->is_active)
+                                            <span class="badge bg-success">
+                                                Aktif
+                                            </span>
+                                        @else
+                                            <span class="badge bg-secondary">
+                                                Nonaktif
+                                            </span>
+                                        @endif
+                                    </td>
+
+                                    <td>
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <a
+                                                href="{{ route(
+                                                    'bundles.edit',
+                                                    $bundle->id
+                                                ) }}"
+                                                class="btn btn-sm btn-warning"
+                                                title="Edit bundle"
+                                            >
+                                                <i class="bi bi-pencil-square"></i>
+                                            </a>
+
+                                            @if($activeRuleCount > 0)
+                                                <button
+                                                    type="button"
+                                                    class="btn btn-sm btn-secondary"
+                                                    title="Bundle masih digunakan rule aktif"
+                                                    disabled
+                                                >
+                                                    <i class="bi bi-lock"></i>
+                                                </button>
+                                            @else
+                                                <form
+                                                    action="{{ route(
+                                                        'bundles.destroy',
+                                                        $bundle->id
+                                                    ) }}"
+                                                    method="POST"
+                                                    onsubmit='return confirm(@json($confirmMessage));'
+                                                >
+                                                    @csrf
+                                                    @method('DELETE')
+
+                                                    <button
+                                                        type="submit"
+                                                        class="btn btn-sm {{ $hasHistory ? 'btn-secondary' : 'btn-danger' }}"
+                                                        title="{{ $hasHistory ? 'Nonaktifkan bundle' : 'Hapus bundle' }}"
+                                                    >
+                                                        <i class="bi {{ $hasHistory ? 'bi-eye-slash' : 'bi-trash' }}"></i>
+                                                    </button>
+                                                </form>
+                                            @endif
+                                        </div>
+
+                                        @if($activeRuleCount > 0)
+                                            <small class="text-danger d-block mt-1">
+                                                Pindahkan atau nonaktifkan
+                                                rule terlebih dahulu.
+                                            </small>
+                                        @elseif($hasHistory)
+                                            <small class="text-muted d-block mt-1">
+                                                Hanya dapat dinonaktifkan.
+                                            </small>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td
+                                        colspan="8"
+                                        class="text-center text-muted py-4"
+                                    >
+                                        Belum ada data bundle.
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </section>
 </div>
 @endsection

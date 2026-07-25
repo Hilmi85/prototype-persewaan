@@ -4,47 +4,311 @@
 
 @section('content')
 @php
-    $paymentStatus = $payment->payment_status ?? 'pending';
+    /*
+    |--------------------------------------------------------------------------
+    | Data utama
+    |--------------------------------------------------------------------------
+    */
 
-    $statusLabel = match($paymentStatus) {
+    $paymentData = $payment ?? null;
+
+    $orderCode = (string) (
+        $order->order_code
+        ?? ''
+    );
+
+    $paymentStatus = (string) (
+        $paymentData->payment_status
+        ?? 'pending'
+    );
+
+    $paymentLabels = [
+        'pending' => 'Menunggu Pembayaran',
         'paid' => 'Pembayaran Berhasil',
         'failed' => 'Pembayaran Gagal',
         'expired' => 'Pembayaran Kedaluwarsa',
         'refunded' => 'Pembayaran Direfund',
-        default => 'Menunggu Pembayaran',
-    };
+    ];
 
-    $statusClass = match($paymentStatus) {
+    $paymentBadges = [
+        'pending' => 'warning text-dark',
         'paid' => 'success',
-        'failed', 'expired' => 'danger',
+        'failed' => 'danger',
+        'expired' => 'danger',
         'refunded' => 'info',
-        default => 'warning text-dark',
+    ];
+
+    $paymentLabel = $paymentLabels[$paymentStatus]
+        ?? 'Menunggu Pembayaran';
+
+    $paymentBadge = $paymentBadges[$paymentStatus]
+        ?? 'warning text-dark';
+
+    $paymentMethodLabel = strtoupper(
+        (string) (
+            $paymentData->method
+            ?? $order->payment_method
+            ?? '-'
+        )
+    );
+
+    $orderStatusLabel = strtoupper(
+        str_replace(
+            '_',
+            ' ',
+            (string) (
+                $order->status
+                ?? 'pending'
+            )
+        )
+    );
+
+    /*
+    |--------------------------------------------------------------------------
+    | Data customer yang disamarkan
+    |--------------------------------------------------------------------------
+    */
+
+    $customer = $order->user ?? null;
+
+    $customerName = (string) (
+        $customer->fullname
+        ?? '-'
+    );
+
+    $customerPhone = (string) (
+        $customer->phone
+        ?? '-'
+    );
+
+    $customerEmail = (string) (
+        $customer->email
+        ?? '-'
+    );
+
+    $maskName = function ($name) {
+        $name = trim((string) $name);
+
+        if ($name === '' || $name === '-') {
+            return '-';
+        }
+
+        $parts = preg_split(
+            '/\s+/',
+            $name
+        );
+
+        return collect($parts)
+            ->filter()
+            ->map(function ($part) {
+                $firstCharacter = mb_substr(
+                    $part,
+                    0,
+                    1
+                );
+
+                $starCount = max(
+                    3,
+                    min(
+                        6,
+                        mb_strlen($part) - 1
+                    )
+                );
+
+                return mb_strtoupper(
+                    $firstCharacter
+                ) . str_repeat(
+                    '*',
+                    $starCount
+                );
+            })
+            ->implode(' ');
     };
 
-    $isQrisPending = $payment
-        && $payment->method === 'qris'
-        && $payment->payment_status === 'pending'
-        && filled($payment->snap_token);
+    $maskPhone = function ($phone) {
+        $digits = preg_replace(
+            '/\D+/',
+            '',
+            (string) $phone
+        );
 
-    $shouldCheckPaymentStatus = $payment && $payment->payment_status !== 'paid';
+        $length = strlen($digits);
 
-    $whatsappService = app(\App\Services\WhatsappMessageService::class);
-    $adminWhatsappUrl = $whatsappService->customerAskAdminFromOrder($order);
+        if ($length === 0) {
+            return '-';
+        }
 
-    $termsSnapshot = app(\App\Services\RentalTermsService::class)->normalizeSnapshot($order->terms_snapshot);
-    $acceptedTerms = $termsSnapshot['rules'] ?? [];
+        if ($length <= 6) {
+            return substr($digits, 0, 2)
+                . '***'
+                . substr($digits, -2);
+        }
 
-    $orderItems = collect($order->orderItems ?? []);
-    $orderBundles = collect($order->orderBundles ?? []);
-    $bookings = collect($order->rentalBookings ?? []);
+        $first = substr(
+            $digits,
+            0,
+            4
+        );
+
+        $last = substr(
+            $digits,
+            -3
+        );
+
+        $middleLength = max(
+            4,
+            $length - 7
+        );
+
+        return $first
+            . str_repeat('*', $middleLength)
+            . $last;
+    };
+
+    $maskedCustomerName = $maskName(
+        $customerName
+    );
+
+    $maskedCustomerPhone = $maskPhone(
+        $customerPhone
+    );
+
+    /*
+    |--------------------------------------------------------------------------
+    | Relasi order
+    |--------------------------------------------------------------------------
+    */
+
+    $orderItems = collect(
+        $order->orderItems
+        ?? []
+    );
+
+    $orderBundles = collect(
+        $order->orderBundles
+        ?? []
+    );
+
+    $bookings = collect(
+        $order->rentalBookings
+        ?? []
+    );
+
+    /*
+    |--------------------------------------------------------------------------
+    | QRIS
+    |--------------------------------------------------------------------------
+    */
+
+    $isQrisPending =
+        $paymentData
+        && $paymentData->method === 'qris'
+        && $paymentStatus === 'pending'
+        && filled($paymentData->snap_token);
+
+    $shouldCheckPaymentStatus =
+        $paymentData
+        && $paymentStatus !== 'paid';
+
+    /*
+    |--------------------------------------------------------------------------
+    | URL
+    |--------------------------------------------------------------------------
+    */
+
+    $trackingUrl = route(
+        'order.track.index',
+        [
+            'order_code' => $orderCode,
+        ]
+    );
+
+    $receiptUrlValue =
+        $receiptUrl
+        ?? '#';
+
+    $receiptAvailable =
+        $paymentStatus === 'paid'
+        && filled($receiptUrlValue)
+        && $receiptUrlValue !== '#';
+
+    /*
+    |--------------------------------------------------------------------------
+    | WhatsApp admin
+    |--------------------------------------------------------------------------
+    */
+
+    $adminWhatsappUrl = null;
+
+    try {
+        $adminWhatsappUrl = app(
+            \App\Services\WhatsappMessageService::class
+        )->customerAskAdminFromOrder($order);
+    } catch (\Throwable $th) {
+        $adminWhatsappUrl = null;
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Aturan sewa
+    |--------------------------------------------------------------------------
+    */
+
+    try {
+        $termsSnapshot = app(
+            \App\Services\RentalTermsService::class
+        )->normalizeSnapshot(
+            $order->terms_snapshot
+            ?? null
+        );
+
+        $acceptedTerms = collect(
+            $termsSnapshot['rules']
+            ?? []
+        );
+    } catch (\Throwable $th) {
+        $acceptedTerms = collect();
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Helper
+    |--------------------------------------------------------------------------
+    */
 
     $formatPrice = function ($value) {
-        return 'Rp' . number_format((float) ($value ?? 0), 0, ',', '.');
+        return 'Rp' . number_format(
+            (float) ($value ?? 0),
+            0,
+            ',',
+            '.'
+        );
     };
 
-    $paymentMethodLabel = strtoupper($payment->method ?? $order->payment_method ?? '-');
+    $formatDate = function (
+        $date,
+        $format = 'd-m-Y'
+    ) {
+        if (!$date) {
+            return '-';
+        }
+
+        try {
+            return \Carbon\Carbon::parse(
+                $date
+            )->format($format);
+        } catch (\Throwable $th) {
+            return '-';
+        }
+    };
+
+    $orderCreatedAt = $formatDate(
+        $order->created_at ?? null,
+        'd-m-Y H:i'
+    );
 @endphp
 
+{{-- HERO --}}
 <section class="container-fluid customer-hero position-relative overflow-hidden">
     <div class="customer-hero-glow position-absolute top-0 start-0 w-100 h-100"></div>
 
@@ -53,7 +317,8 @@
             <div class="col-lg-7">
                 <div class="qs-reveal">
                     <span class="badge badge-glass rounded-pill px-4 py-2 mb-3">
-                        <i class="fa fa-circle-check me-2"></i>Quin Salon • Pesanan Berhasil
+                        <i class="fa fa-circle-check me-2"></i>
+                        Pesanan Berhasil
                     </span>
 
                     <h1 class="hero-title text-white fw-bold mb-4">
@@ -61,123 +326,216 @@
                     </h1>
 
                     <p class="hero-copy text-white-soft mb-4">
-                        Simpan kode order Anda untuk mengecek status pesanan. Jika memilih QRIS, selesaikan pembayaran pada halaman ini.
+                        Simpan kode order untuk mengecek status pesanan.
+                        Sistem juga menyimpan pesanan ini pada browser
+                        yang sedang digunakan.
                     </p>
 
-                    <div class="d-flex flex-wrap gap-2 mb-5">
-                        <a href="#checkout-success-content" class="btn btn-brand rounded-pill px-4 py-3">
-                            <i class="fa fa-arrow-down me-2"></i>Lihat Detail
+                    <div class="d-flex flex-wrap gap-2">
+                        <a
+                            href="#checkout-success-content"
+                            class="btn btn-brand rounded-pill px-4 py-3"
+                        >
+                            <i class="fa fa-arrow-down me-2"></i>
+                            Lihat Detail
                         </a>
 
-                        <a href="{{ route('order.track.index') }}" class="btn btn-ghost-light rounded-pill px-4 py-3">
-                            <i class="fa fa-magnifying-glass me-2"></i>Cek Pesanan
+                        <a
+                            href="{{ $trackingUrl }}"
+                            class="btn btn-cream rounded-pill px-4 py-3"
+                        >
+                            <i class="fa fa-magnifying-glass me-2"></i>
+                            Cek Status
                         </a>
 
                         @if($adminWhatsappUrl)
-                            <a href="{{ $adminWhatsappUrl }}" target="_blank" rel="noopener" class="btn btn-cream rounded-pill px-4 py-3">
-                                <i class="fa-brands fa-whatsapp me-2"></i>Chat Admin
+                            <a
+                                href="{{ $adminWhatsappUrl }}"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="btn btn-ghost-light rounded-pill px-4 py-3"
+                            >
+                                <i class="fa-brands fa-whatsapp me-2"></i>
+                                Chat Admin
                             </a>
                         @endif
-                    </div>
-
-                    <div class="row g-3 qs-stagger">
-                        <div class="col-6 col-md-4">
-                            <div class="qs-glass rounded-brand p-3 h-100">
-                                <div class="h2 fw-bold text-white mb-1">
-                                    <span data-count-to="{{ $orderItems->count() }}">0</span>
-                                </div>
-                                <small class="text-white-muted">Item pesanan</small>
-                            </div>
-                        </div>
-
-                        <div class="col-6 col-md-4">
-                            <div class="qs-glass rounded-brand p-3 h-100">
-                                <div class="h2 fw-bold text-white mb-1">
-                                    <span data-count-to="{{ $orderBundles->count() }}">0</span>
-                                </div>
-                                <small class="text-white-muted">Paket</small>
-                            </div>
-                        </div>
-
-                        <div class="col-12 col-md-4">
-                            <div class="qs-glass rounded-brand p-3 h-100">
-                                <div class="h2 fw-bold text-white mb-1">
-                                    <span data-count-to="{{ $bookings->count() }}">0</span>
-                                </div>
-                                <small class="text-white-muted">Booking</small>
-                            </div>
-                        </div>
                     </div>
                 </div>
             </div>
 
+            {{-- KODE ORDER --}}
             <div class="col-lg-5">
-                <div class="card border-0 rounded-brand shadow-brand-lg qs-reveal qs-hover-lift">
+                <div class="card border-0 rounded-brand shadow-brand-lg qs-reveal">
                     <div class="card-body p-4 p-lg-5 bg-white">
-                        <span class="badge badge-soft-brand rounded-pill px-3 py-2 mb-3">
-                            Kode Order
-                        </span>
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+                            <span class="badge badge-soft-brand rounded-pill px-3 py-2">
+                                Kode Order
+                            </span>
 
-                        <h3 class="fw-bold text-brand-dark mb-3">
-                            {{ $order->order_code }}
-                        </h3>
-
-                        <button type="button"
-                                class="btn btn-brand-outline rounded-pill mb-4"
-                                data-copy="{{ $order->order_code }}">
-                            <i class="fa fa-copy me-2"></i>Salin Kode
-                        </button>
-
-                        <div class="bg-brand-gradient rounded-brand p-4 text-white mb-4">
-                            <small class="text-white-muted d-block mb-1">Total pembayaran</small>
-                            <div class="display-6 fw-bold mb-0">
-                                {{ $formatPrice($order->grand_total) }}
-                            </div>
-                        </div>
-
-                        <div class="d-flex justify-content-between gap-3 py-3 border-bottom">
-                            <span class="text-soft">Metode</span>
-                            <strong class="text-brand-dark">{{ $paymentMethodLabel }}</strong>
-                        </div>
-
-                        <div class="d-flex justify-content-between gap-3 py-3">
-                            <span class="text-soft">Status</span>
-                            <span id="payment-status-badge" class="badge bg-{{ $statusClass }} rounded-pill px-3 py-2">
-                                {{ $statusLabel }}
+                            <span
+                                id="payment-status-badge"
+                                class="badge bg-{{ $paymentBadge }} rounded-pill px-3 py-2"
+                            >
+                                {{ $paymentLabel }}
                             </span>
                         </div>
 
-                        <small id="payment-status-updated" class="text-soft d-block mt-2">
+                        <div class="bg-cream-soft border-cream rounded-brand p-4 text-center mb-3">
+                            <small class="text-soft d-block mb-2">
+                                Simpan kode berikut
+                            </small>
+
+                            <div
+                                class="h3 fw-bold text-brand-dark text-break mb-0"
+                                style="letter-spacing: 1px;"
+                            >
+                                {{ $orderCode }}
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            class="btn btn-brand rounded-pill w-100 py-3 mb-3"
+                            data-copy-order="{{ $orderCode }}"
+                        >
+                            <i class="fa fa-copy me-2"></i>
+
+                            <span class="copy-order-label">
+                                Salin Kode Order
+                            </span>
+                        </button>
+
+                        <div class="alert alert-warning rounded-brand mb-3">
+                            <div class="d-flex gap-2">
+                                <i class="fa fa-bookmark mt-1"></i>
+
+                                <small>
+                                    Kode ini diperlukan saat membuka
+                                    menu <strong>Cek Pesanan</strong>.
+                                    Salin kode atau ambil tangkapan layar
+                                    sebagai cadangan.
+                                </small>
+                            </div>
+                        </div>
+
+                        <div class="bg-white border rounded-brand p-3 mb-3">
+                            <small class="text-soft d-block mb-2">
+                                Identitas pesanan
+                            </small>
+
+                            <div class="d-flex justify-content-between gap-3 mb-2">
+                                <span class="text-soft">
+                                    Nama
+                                </span>
+
+                                <strong class="text-brand-dark text-end">
+                                    {{ $maskedCustomerName }}
+                                </strong>
+                            </div>
+
+                            <div class="d-flex justify-content-between gap-3 mb-2">
+                                <span class="text-soft">
+                                    WhatsApp
+                                </span>
+
+                                <strong class="text-brand-dark text-end">
+                                    {{ $maskedCustomerPhone }}
+                                </strong>
+                            </div>
+
+                            <div class="d-flex justify-content-between gap-3">
+                                <span class="text-soft">
+                                    Tanggal
+                                </span>
+
+                                <strong class="text-brand-dark text-end">
+                                    {{ $orderCreatedAt }}
+                                </strong>
+                            </div>
+                        </div>
+
+                        <small
+                            id="browser-save-status"
+                            class="text-soft d-block text-center"
+                        >
+                            <i class="fa fa-spinner fa-spin me-1"></i>
+                            Menyimpan riwayat pesanan di browser...
+                        </small>
+
+                        <small
+                            id="payment-status-updated"
+                            class="text-soft d-block text-center mt-2"
+                        >
                             Status terakhir dicek saat halaman dibuka.
                         </small>
                     </div>
                 </div>
             </div>
         </div>
-   </div>
+    </div>
 </section>
 
-<section id="checkout-success-content" class="container-fluid py-5 section-cream">
+{{-- KONTEN --}}
+<section
+    id="checkout-success-content"
+    class="container-fluid py-5 section-cream"
+>
     <div class="container py-lg-4">
         @if(session('success'))
-            <div id="auto-payment-success-alert" class="alert alert-success border-0 rounded-brand shadow-brand mb-4 qs-reveal">
-                <i class="fa fa-circle-check me-2"></i>{{ session('success') }}
+            <div
+                id="auto-payment-success-alert"
+                class="alert alert-success border-0 rounded-brand shadow-brand mb-4 qs-reveal"
+            >
+                <i class="fa fa-circle-check me-2"></i>
+                {{ session('success') }}
             </div>
         @else
-            <div id="auto-payment-success-alert" class="alert alert-success border-0 rounded-brand shadow-brand mb-4 d-none qs-reveal">
-                <strong>Pembayaran berhasil!</strong>
-                Status pembayaran sudah dikonfirmasi. Anda bisa mencetak struk transaksi.
+            <div
+                id="auto-payment-success-alert"
+                class="alert alert-success border-0 rounded-brand shadow-brand mb-4 d-none qs-reveal"
+            >
+                <i class="fa fa-circle-check me-2"></i>
+
+                <strong>Pembayaran berhasil.</strong>
+                Status pembayaran telah dikonfirmasi.
             </div>
         @endif
 
         @if(session('error'))
             <div class="alert alert-danger border-0 rounded-brand shadow-brand mb-4 qs-reveal">
-                <i class="fa fa-circle-exclamation me-2"></i>{{ session('error') }}
+                <i class="fa fa-circle-exclamation me-2"></i>
+                {{ session('error') }}
             </div>
         @endif
 
+        <div class="alert alert-info border-0 rounded-brand shadow-brand mb-4 qs-reveal">
+            <div class="d-flex gap-3">
+                <i class="fa fa-circle-info fs-4 mt-1"></i>
+
+                <div>
+                    <strong>
+                        Pesanan disimpan pada perangkat ini
+                    </strong>
+
+                    <div class="small mt-1">
+                        Jika Anda menekan Home atau membuka halaman lain,
+                        buka kembali menu <strong>Cek Pesanan</strong>.
+                        Pesanan ini akan muncul dengan nama
+                        <strong>{{ $maskedCustomerName }}</strong>,
+                        WhatsApp
+                        <strong>{{ $maskedCustomerPhone }}</strong>,
+                        tanggal
+                        <strong>{{ $orderCreatedAt }}</strong>,
+                        dan total
+                        <strong>{{ $formatPrice($order->grand_total ?? 0) }}</strong>.
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="row g-4 align-items-start">
             <div class="col-lg-8">
+                {{-- QRIS --}}
                 @if($isQrisPending)
                     <div class="card border-0 rounded-brand shadow-brand-lg mb-4 qs-reveal">
                         <div class="card-body p-4 p-lg-5">
@@ -188,41 +546,54 @@
                                     </span>
 
                                     <h3 class="fw-bold text-brand-dark mb-2">
-                                        Selesaikan Pembayaran QRIS
+                                        Selesaikan Pembayaran
                                     </h3>
 
                                     <p class="text-soft mb-0">
-                                        Scan QRIS menggunakan aplikasi pembayaran yang mendukung QRIS.
+                                        Pindai QRIS menggunakan aplikasi
+                                        pembayaran yang mendukung QRIS.
                                     </p>
                                 </div>
 
-                                <button type="button" id="reload-qris" class="btn btn-brand-outline rounded-pill px-4 align-self-start">
-                                    <i class="fa fa-rotate me-2"></i>Tampilkan Ulang
+                                <button
+                                    type="button"
+                                    id="reload-qris"
+                                    class="btn btn-brand-outline rounded-pill px-4 align-self-start"
+                                >
+                                    <i class="fa fa-rotate me-2"></i>
+                                    Tampilkan Ulang
                                 </button>
                             </div>
 
-                            <div id="snap-container" class="snap-box rounded-brand p-2"></div>
+                            <div
+                                id="snap-container"
+                                class="snap-box rounded-brand p-2"
+                            ></div>
 
-                            @if($payment->redirect_url)
+                            @if(!empty($paymentData->redirect_url))
                                 <div class="text-center mt-3">
-                                    <a href="{{ $payment->redirect_url }}"
-                                       target="_blank"
-                                       rel="noopener"
-                                       class="btn btn-brand-outline rounded-pill px-4">
-                                        Buka Halaman Pembayaran Midtrans
+                                    <a
+                                        href="{{ $paymentData->redirect_url }}"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="btn btn-brand-outline rounded-pill px-4"
+                                    >
+                                        Buka Pembayaran Midtrans
                                     </a>
                                 </div>
                             @endif
 
                             <div class="alert bg-cream-soft border-cream rounded-brand mt-4 mb-0">
                                 <small class="text-soft">
-                                    Status pembayaran akan dicek otomatis. Setelah berhasil, tombol struk akan aktif.
+                                    Status pembayaran diperiksa otomatis.
+                                    Tombol struk aktif setelah pembayaran berhasil.
                                 </small>
                             </div>
                         </div>
                     </div>
                 @endif
 
+                {{-- INFORMASI ORDER --}}
                 <div class="card border-0 rounded-brand shadow-brand-lg mb-4 qs-reveal">
                     <div class="card-body p-4 p-lg-5">
                         <div class="d-flex flex-column flex-md-row justify-content-between gap-3 mb-4">
@@ -234,64 +605,91 @@
                                 <h3 class="fw-bold text-brand-dark mb-2">
                                     Detail Pesanan
                                 </h3>
-
-                                <p class="text-soft mb-0">
-                                    Berikut informasi utama pesanan yang sudah dibuat.
-                                </p>
                             </div>
 
                             <span class="badge bg-brand rounded-pill align-self-start px-3 py-2">
-                                {{ strtoupper(str_replace('_', ' ', $order->status)) }}
+                                {{ $orderStatusLabel }}
                             </span>
                         </div>
 
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
-                                    <small class="text-soft d-block">Nama customer</small>
-                                    <strong class="text-brand-dark">{{ $order->user->fullname ?? '-' }}</strong>
+                                    <small class="text-soft d-block mb-1">
+                                        Kode order
+                                    </small>
+
+                                    <strong class="text-brand-dark text-break">
+                                        {{ $orderCode }}
+                                    </strong>
                                 </div>
                             </div>
 
                             <div class="col-md-6">
                                 <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
-                                    <small class="text-soft d-block">No. WhatsApp</small>
-                                    <strong class="text-brand-dark">{{ $order->user->phone ?? '-' }}</strong>
+                                    <small class="text-soft d-block mb-1">
+                                        Tanggal order
+                                    </small>
+
+                                    <strong class="text-brand-dark">
+                                        {{ $orderCreatedAt }}
+                                    </strong>
                                 </div>
                             </div>
 
                             <div class="col-md-6">
                                 <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
-                                    <small class="text-soft d-block">Email</small>
-                                    <strong class="text-brand-dark">{{ $order->user->email ?? '-' }}</strong>
+                                    <small class="text-soft d-block mb-1">
+                                        Nama customer
+                                    </small>
+
+                                    <strong class="text-brand-dark">
+                                        {{ $customerName }}
+                                    </strong>
                                 </div>
                             </div>
 
                             <div class="col-md-6">
                                 <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
-                                    <small class="text-soft d-block">Tanggal order</small>
-                                    <strong class="text-brand-dark">{{ $order->created_at->format('d-m-Y H:i') }}</strong>
+                                    <small class="text-soft d-block mb-1">
+                                        Nomor WhatsApp
+                                    </small>
+
+                                    <strong class="text-brand-dark">
+                                        {{ $customerPhone }}
+                                    </strong>
                                 </div>
                             </div>
 
                             <div class="col-md-6">
                                 <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
-                                    <small class="text-soft d-block">Kode payment</small>
-                                    <strong class="text-brand-dark">{{ $payment->payment_code ?? '-' }}</strong>
+                                    <small class="text-soft d-block mb-1">
+                                        Email
+                                    </small>
+
+                                    <strong class="text-brand-dark">
+                                        {{ $customerEmail }}
+                                    </strong>
                                 </div>
                             </div>
 
                             <div class="col-md-6">
                                 <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
-                                    <small class="text-soft d-block">Metode pembayaran</small>
-                                    <strong class="text-brand-dark">{{ $paymentMethodLabel }}</strong>
+                                    <small class="text-soft d-block mb-1">
+                                        Metode pembayaran
+                                    </small>
+
+                                    <strong class="text-brand-dark">
+                                        {{ $paymentMethodLabel }}
+                                    </strong>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                @if($orderBundles->count())
+                {{-- PAKET --}}
+                @if($orderBundles->isNotEmpty())
                     <div class="card border-0 rounded-brand shadow-brand mb-4 qs-reveal">
                         <div class="card-body p-4 p-lg-5">
                             <span class="badge badge-soft-brand rounded-pill px-3 py-2 mb-3">
@@ -304,28 +702,26 @@
 
                             <div class="vstack gap-3">
                                 @foreach($orderBundles as $orderBundle)
-                                    <div class="bundle-item-box">
+                                    <div class="bg-cream-soft border-cream rounded-brand p-3">
                                         <div class="d-flex flex-column flex-md-row justify-content-between gap-3">
                                             <div>
-                                                <h5 class="fw-bold text-brand-dark mb-2">
-                                                    {{ $orderBundle->bundle->bundle_name ?? '-' }}
-                                                </h5>
+                                                <h6 class="fw-bold text-brand-dark mb-1">
+                                                    {{ $orderBundle->bundle->bundle_name
+                                                        ?? 'Paket Quin Salon' }}
+                                                </h6>
 
-                                                <p class="text-soft small mb-3">
-                                                    {{ \Illuminate\Support\Str::limit($orderBundle->bundle->description ?? 'Paket Quin Salon.', 110) }}
-                                                </p>
-
-                                                <span class="badge bg-white text-brand-dark border rounded-pill px-3 py-2">
-                                                    Qty {{ $orderBundle->quantity }}
-                                                </span>
+                                                <small class="text-soft">
+                                                    Qty
+                                                    {{ $orderBundle->quantity ?? 1 }}
+                                                </small>
                                             </div>
 
-                                            <div class="text-md-end">
-                                                <small class="text-soft d-block mb-1">Total</small>
-                                                <strong class="fs-5 text-brand">
-                                                    {{ $formatPrice($orderBundle->total_price) }}
-                                                </strong>
-                                            </div>
+                                            <strong class="text-brand">
+                                                {{ $formatPrice(
+                                                    $orderBundle->total_price
+                                                    ?? 0
+                                                ) }}
+                                            </strong>
                                         </div>
                                     </div>
                                 @endforeach
@@ -334,7 +730,8 @@
                     </div>
                 @endif
 
-                @if($orderItems->count())
+                {{-- ITEM --}}
+                @if($orderItems->isNotEmpty())
                     <div class="card border-0 rounded-brand shadow-brand mb-4 qs-reveal">
                         <div class="card-body p-4 p-lg-5">
                             <span class="badge badge-soft-brand rounded-pill px-3 py-2 mb-3">
@@ -345,65 +742,84 @@
                                 Item yang Dipesan
                             </h3>
 
-                            <div class="vstack gap-3 qs-stagger">
+                            <div class="vstack gap-3">
                                 @foreach($orderItems as $orderItem)
                                     @php
-                                        $item = $orderItem->item;
-                                        $variant = $orderItem->orderItemVariants->first()?->itemVariant;
-                                        $itemImage = $item && $item->img
-                                            ? asset('img_item_upload/' . $item->img)
-                                            : asset('img_item_upload/default.jpg');
+                                        $item = $orderItem->item ?? null;
+
+                                        $variantRelation = collect(
+                                            $orderItem->orderItemVariants
+                                            ?? []
+                                        )->first();
+
+                                        $variant = $variantRelation
+                                            ? ($variantRelation->itemVariant ?? null)
+                                            : null;
+
+                                        $itemImage = (
+                                            $item
+                                            && !empty($item->img)
+                                        )
+                                            ? asset(
+                                                'img_item_upload/'
+                                                . $item->img
+                                            )
+                                            : asset(
+                                                'img_item_upload/default.jpg'
+                                            );
                                     @endphp
 
-                                    <div class="card border-cream rounded-brand">
-                                        <div class="card-body p-3">
-                                            <div class="row g-3 align-items-center">
-                                                <div class="col-md-6">
-                                                    <div class="d-flex gap-3 align-items-center">
-                                                        <div class="rounded-3 overflow-hidden bg-cream-soft flex-shrink-0">
-                                                            <img src="{{ $itemImage }}"
-                                                                 alt="{{ $item->name ?? 'Item' }}"
-                                                                 width="72"
-                                                                 height="72"
-                                                                 class="object-fit-cover"
-                                                                 onerror="this.onerror=null;this.src='{{ asset('img_item_upload/default.jpg') }}';">
-                                                        </div>
+                                    <div class="bg-cream-soft border-cream rounded-brand p-3">
+                                        <div class="row g-3 align-items-center">
+                                            <div class="col-md-7">
+                                                <div class="d-flex gap-3 align-items-center">
+                                                    <img
+                                                        src="{{ $itemImage }}"
+                                                        alt="{{ $item->name ?? 'Item Pesanan' }}"
+                                                        width="64"
+                                                        height="64"
+                                                        class="object-fit-cover rounded-3"
+                                                        loading="lazy"
+                                                        onerror="this.onerror=null;this.src='{{ asset('img_item_upload/default.jpg') }}';"
+                                                    >
 
-                                                        <div>
-                                                            <h6 class="fw-bold text-brand-dark mb-1">
-                                                                {{ $item->name ?? '-' }}
-                                                            </h6>
+                                                    <div>
+                                                        <h6 class="fw-bold text-brand-dark mb-1">
+                                                            {{ $item->name
+                                                                ?? 'Item Pesanan' }}
+                                                        </h6>
 
+                                                        <small class="text-soft d-block">
+                                                            Qty
+                                                            {{ $orderItem->quantity ?? 1 }}
+                                                        </small>
+
+                                                        @if($variant)
                                                             <small class="text-soft d-block">
-                                                                {{ $item->category->cat_name ?? '-' }}
-                                                            </small>
+                                                                Varian:
+                                                                {{ $variant->size ?? '-' }}
 
-                                                            @if($variant)
-                                                                <small class="text-soft d-block">
-                                                                    Varian:
-                                                                    {{ $variant->size ?? '-' }}
-                                                                    @if($variant->color)
-                                                                        / {{ $variant->color }}
-                                                                    @endif
-                                                                </small>
-                                                            @else
-                                                                <small class="text-soft d-block">Tanpa varian</small>
-                                                            @endif
-                                                        </div>
+                                                                @if(!empty($variant->color))
+                                                                    /
+                                                                    {{ $variant->color }}
+                                                                @endif
+                                                            </small>
+                                                        @endif
                                                     </div>
                                                 </div>
+                                            </div>
 
-                                                <div class="col-6 col-md-3">
-                                                    <small class="text-soft d-block">Qty</small>
-                                                    <strong class="text-brand-dark">{{ $orderItem->quantity }}</strong>
-                                                </div>
+                                            <div class="col-md-5 text-md-end">
+                                                <small class="text-soft d-block">
+                                                    Total
+                                                </small>
 
-                                                <div class="col-6 col-md-3 text-md-end">
-                                                    <small class="text-soft d-block">Total</small>
-                                                    <strong class="text-brand">
-                                                        {{ $formatPrice($orderItem->total_price) }}
-                                                    </strong>
-                                                </div>
+                                                <strong class="text-brand">
+                                                    {{ $formatPrice(
+                                                        $orderItem->total_price
+                                                        ?? 0
+                                                    ) }}
+                                                </strong>
                                             </div>
                                         </div>
                                     </div>
@@ -413,7 +829,8 @@
                     </div>
                 @endif
 
-                @if($bookings->count())
+                {{-- BOOKING --}}
+                @if($bookings->isNotEmpty())
                     <div class="card border-0 rounded-brand shadow-brand qs-reveal">
                         <div class="card-body p-4 p-lg-5">
                             <span class="badge badge-soft-brand rounded-pill px-3 py-2 mb-3">
@@ -424,58 +841,106 @@
                                 Informasi Jadwal
                             </h3>
 
-                            <div class="row g-3">
-                                @foreach($bookings as $booking)
-                                    <div class="col-md-6">
-                                        <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
-                                            <small class="text-soft d-block">Kode booking</small>
-                                            <strong class="text-brand-dark">{{ $booking->booking_code }}</strong>
-                                        </div>
-                                    </div>
+                            @foreach($bookings as $bookingIndex => $booking)
+                                @if($bookingIndex > 0)
+                                    <hr class="my-4">
+                                @endif
 
+                                <div class="row g-3">
                                     <div class="col-md-6">
                                         <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
-                                            <small class="text-soft d-block">Status booking</small>
-                                            <strong class="text-brand-dark text-capitalize">
-                                                {{ str_replace('_', ' ', $booking->booking_status) }}
+                                            <small class="text-soft d-block">
+                                                Kode booking
+                                            </small>
+
+                                            <strong class="text-brand-dark">
+                                                {{ $booking->booking_code ?? '-' }}
                                             </strong>
                                         </div>
                                     </div>
 
                                     <div class="col-md-6">
                                         <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
-                                            <small class="text-soft d-block">Tanggal acara</small>
-                                            <strong class="text-brand-dark">{{ optional($booking->event_date)->format('d-m-Y') }}</strong>
+                                            <small class="text-soft d-block">
+                                                Status
+                                            </small>
+
+                                            <strong class="text-brand-dark text-capitalize">
+                                                {{ str_replace(
+                                                    '_',
+                                                    ' ',
+                                                    (string) (
+                                                        $booking->booking_status
+                                                        ?? '-'
+                                                    )
+                                                ) }}
+                                            </strong>
                                         </div>
                                     </div>
 
                                     <div class="col-md-6">
                                         <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
-                                            <small class="text-soft d-block">Tanggal rias</small>
-                                            <strong class="text-brand-dark">{{ optional($booking->makeup_date)->format('d-m-Y') ?? '-' }}</strong>
+                                            <small class="text-soft d-block">
+                                                Tanggal acara
+                                            </small>
+
+                                            <strong class="text-brand-dark">
+                                                {{ $formatDate(
+                                                    $booking->event_date ?? null
+                                                ) }}
+                                            </strong>
                                         </div>
                                     </div>
 
                                     <div class="col-md-6">
                                         <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
-                                            <small class="text-soft d-block">Mulai sewa</small>
-                                            <strong class="text-brand-dark">{{ optional($booking->rental_start)->format('d-m-Y') }}</strong>
+                                            <small class="text-soft d-block">
+                                                Tanggal rias
+                                            </small>
+
+                                            <strong class="text-brand-dark">
+                                                {{ $formatDate(
+                                                    $booking->makeup_date ?? null
+                                                ) }}
+                                            </strong>
                                         </div>
                                     </div>
 
                                     <div class="col-md-6">
                                         <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
-                                            <small class="text-soft d-block">Selesai sewa</small>
-                                            <strong class="text-brand-dark">{{ optional($booking->rental_end)->format('d-m-Y') }}</strong>
+                                            <small class="text-soft d-block">
+                                                Mulai sewa
+                                            </small>
+
+                                            <strong class="text-brand-dark">
+                                                {{ $formatDate(
+                                                    $booking->rental_start ?? null
+                                                ) }}
+                                            </strong>
                                         </div>
                                     </div>
-                                @endforeach
-                            </div>
+
+                                    <div class="col-md-6">
+                                        <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
+                                            <small class="text-soft d-block">
+                                                Selesai sewa
+                                            </small>
+
+                                            <strong class="text-brand-dark">
+                                                {{ $formatDate(
+                                                    $booking->rental_end ?? null
+                                                ) }}
+                                            </strong>
+                                        </div>
+                                    </div>
+                                </div>
+                            @endforeach
                         </div>
                     </div>
                 @endif
             </div>
 
+            {{-- SIDEBAR --}}
             <div class="col-lg-4">
                 <div class="sticky-summary">
                     <div class="card border-0 rounded-brand shadow-brand-lg mb-4 qs-reveal">
@@ -484,115 +949,154 @@
                                 Ringkasan Pembayaran
                             </span>
 
-                            <h4 class="fw-bold text-brand-dark mb-4">
-                                Total Pesanan
-                            </h4>
+                            <div class="bg-brand-gradient rounded-brand p-4 text-white mb-4">
+                                <small class="text-white-muted d-block mb-1">
+                                    Total pembayaran
+                                </small>
 
-                            <div class="bg-cream-soft border-cream rounded-brand p-3 mb-4">
-                                <div class="d-flex justify-content-between mb-2">
-                                    <span class="text-soft">Subtotal</span>
-                                    <strong class="text-brand-dark">
-                                        {{ $formatPrice($order->subtotal) }}
-                                    </strong>
-                                </div>
-
-                                <div class="d-flex justify-content-between mb-2">
-                                    <span class="text-soft">Pajak</span>
-                                    <strong class="text-brand-dark">
-                                        {{ $formatPrice($order->tax) }}
-                                    </strong>
-                                </div>
-
-                                <hr>
-
-                                <div class="d-flex justify-content-between align-items-center">
-                                    <strong class="text-brand-dark">Grand Total</strong>
-                                    <strong class="fs-4 text-brand">
-                                        {{ $formatPrice($order->grand_total) }}
-                                    </strong>
+                                <div class="display-6 fw-bold mb-0">
+                                    {{ $formatPrice(
+                                        $order->grand_total
+                                        ?? 0
+                                    ) }}
                                 </div>
                             </div>
 
-                            @if($payment && $payment->method === 'tunai')
-                                <div class="alert alert-warning border-0 rounded-brand">
-                                    <small>
-                                        Pembayaran tunai akan dikonfirmasi oleh admin setelah pembayaran diterima.
-                                    </small>
-                                </div>
-                            @elseif($payment && $payment->method === 'qris')
-                                <div class="alert alert-info border-0 rounded-brand">
-                                    <small>
-                                        Pembayaran QRIS akan diperbarui otomatis setelah transaksi berhasil.
-                                    </small>
-                                </div>
-                            @endif
+                            <div class="d-flex justify-content-between gap-3 py-3 border-bottom">
+                                <span class="text-soft">
+                                    Subtotal
+                                </span>
+
+                                <strong class="text-brand-dark">
+                                    {{ $formatPrice(
+                                        $order->subtotal
+                                        ?? 0
+                                    ) }}
+                                </strong>
+                            </div>
+
+                            <div class="d-flex justify-content-between gap-3 py-3 border-bottom">
+                                <span class="text-soft">
+                                    Pajak
+                                </span>
+
+                                <strong class="text-brand-dark">
+                                    {{ $formatPrice(
+                                        $order->tax
+                                        ?? 0
+                                    ) }}
+                                </strong>
+                            </div>
+
+                            <div class="d-flex justify-content-between gap-3 py-3">
+                                <span class="text-soft">
+                                    Status
+                                </span>
+
+                                <span class="badge bg-{{ $paymentBadge }} rounded-pill">
+                                    {{ $paymentLabel }}
+                                </span>
+                            </div>
                         </div>
                     </div>
 
                     <div class="card border-0 rounded-brand shadow-brand qs-reveal">
                         <div class="card-body p-4">
                             <span class="badge badge-soft-brand rounded-pill px-3 py-2 mb-3">
-                                Aksi
+                                Tindakan
                             </span>
 
                             <div class="d-grid gap-2">
+                                <a
+                                    href="{{ $trackingUrl }}"
+                                    class="btn btn-brand rounded-pill py-3"
+                                >
+                                    <i class="fa fa-magnifying-glass me-2"></i>
+                                    Cek Status Pesanan
+                                </a>
+
+                                <a
+                                    id="receipt-button"
+                                    href="{{ $receiptUrlValue }}"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="btn btn-brand-outline rounded-pill py-3 {{ $receiptAvailable ? '' : 'disabled' }}"
+                                    aria-disabled="{{ $receiptAvailable ? 'false' : 'true' }}"
+                                >
+                                    <i class="fa fa-file-invoice me-2"></i>
+                                    Unduh / Cetak Struk
+                                </a>
+
                                 @if($adminWhatsappUrl)
-                                    <a href="{{ $adminWhatsappUrl }}" target="_blank" rel="noopener" class="btn btn-success rounded-pill py-3">
-                                        <i class="fa-brands fa-whatsapp me-2"></i>Chat Admin
+                                    <a
+                                        href="{{ $adminWhatsappUrl }}"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="btn btn-success rounded-pill py-3"
+                                    >
+                                        <i class="fa-brands fa-whatsapp me-2"></i>
+                                        Chat Admin
                                     </a>
                                 @endif
 
-                                <a id="receipt-button"
-                                   href="{{ $receiptUrl }}"
-                                   target="_blank"
-                                   class="btn btn-brand rounded-pill py-3 {{ ($payment && $payment->payment_status === 'paid') ? '' : 'disabled' }}">
-                                    <i class="fa fa-file-invoice me-2"></i>Unduh / Cetak Struk
-                                </a>
-
-                                <a href="{{ route('order.track.index') }}" class="btn btn-brand-outline rounded-pill py-3">
-                                    <i class="fa fa-magnifying-glass me-2"></i>Cek Status Pesanan
-                                </a>
-
-                                <a href="{{ route('catalog') }}" class="btn btn-brand-outline rounded-pill py-3">
-                                    <i class="fa fa-shirt me-2"></i>Lihat Katalog Lagi
+                                <a
+                                    href="{{ url('/') }}"
+                                    class="btn btn-brand-outline rounded-pill py-3"
+                                >
+                                    <i class="fa fa-house me-2"></i>
+                                    Kembali ke Beranda
                                 </a>
                             </div>
 
-                            @if($payment && $payment->payment_status !== 'paid')
+                            @if(!$receiptAvailable)
                                 <small class="text-soft d-block mt-3">
-                                    Tombol struk aktif setelah pembayaran berstatus berhasil/lunas.
+                                    Tombol struk aktif setelah pembayaran
+                                    berhasil atau lunas.
                                 </small>
                             @endif
                         </div>
                     </div>
 
-                    @if(count($acceptedTerms))
+                    @if($acceptedTerms->isNotEmpty())
                         <div class="card border-0 rounded-brand shadow-brand mt-4 qs-reveal">
                             <div class="card-body p-4">
                                 <span class="badge badge-soft-brand rounded-pill px-3 py-2 mb-3">
                                     Aturan Disetujui
                                 </span>
 
-                                <div class="accordion" id="acceptedTermsAccordion">
+                                <div
+                                    class="accordion"
+                                    id="acceptedTermsAccordion"
+                                >
                                     @foreach($acceptedTerms as $index => $term)
                                         <div class="accordion-item border-cream rounded-brand overflow-hidden mb-2">
-                                            <h2 class="accordion-header" id="acceptedTermHeading{{ $index }}">
-                                                <button class="accordion-button collapsed bg-white fw-bold text-brand-dark small"
-                                                        type="button"
-                                                        data-bs-toggle="collapse"
-                                                        data-bs-target="#acceptedTermCollapse{{ $index }}"
-                                                        aria-expanded="false"
-                                                        aria-controls="acceptedTermCollapse{{ $index }}">
-                                                    {{ $index + 1 }}. {{ $term['title'] ?? 'Aturan Sewa' }}
+                                            <h2
+                                                class="accordion-header"
+                                                id="acceptedTermHeading{{ $index }}"
+                                            >
+                                                <button
+                                                    class="accordion-button collapsed bg-white fw-bold text-brand-dark small"
+                                                    type="button"
+                                                    data-bs-toggle="collapse"
+                                                    data-bs-target="#acceptedTermCollapse{{ $index }}"
+                                                    aria-expanded="false"
+                                                    aria-controls="acceptedTermCollapse{{ $index }}"
+                                                >
+                                                    {{ $index + 1 }}.
+                                                    {{ $term['title']
+                                                        ?? 'Aturan Sewa' }}
                                                 </button>
                                             </h2>
 
-                                            <div id="acceptedTermCollapse{{ $index }}"
-                                                 class="accordion-collapse collapse"
-                                                 aria-labelledby="acceptedTermHeading{{ $index }}"
-                                                 data-bs-parent="#acceptedTermsAccordion">
+                                            <div
+                                                id="acceptedTermCollapse{{ $index }}"
+                                                class="accordion-collapse collapse"
+                                                aria-labelledby="acceptedTermHeading{{ $index }}"
+                                                data-bs-parent="#acceptedTermsAccordion"
+                                            >
                                                 <div class="accordion-body text-soft small">
-                                                    {{ $term['description'] ?? '-' }}
+                                                    {{ $term['description']
+                                                        ?? '-' }}
                                                 </div>
                                             </div>
                                         </div>
@@ -610,115 +1114,543 @@
 
 @section('script')
     @if($isQrisPending)
-        <script type="text/javascript" src="{{ $snapJsUrl }}" data-client-key="{{ $midtransClientKey }}"></script>
+        <script
+            type="text/javascript"
+            src="{{ $snapJsUrl }}"
+            data-client-key="{{ $midtransClientKey }}"
+        ></script>
     @endif
 
     <script>
         document.addEventListener('DOMContentLoaded', function () {
+            /*
+            |--------------------------------------------------------------------------
+            | Data pesanan untuk disimpan di browser
+            |--------------------------------------------------------------------------
+            */
+
+            const currentOrder = {
+                order_code: @json($orderCode),
+                masked_name: @json($maskedCustomerName),
+                masked_phone: @json($maskedCustomerPhone),
+                created_at: @json($orderCreatedAt),
+                grand_total: @json((float) ($order->grand_total ?? 0)),
+                grand_total_formatted: @json(
+                    $formatPrice(
+                        $order->grand_total
+                        ?? 0
+                    )
+                ),
+                payment_status: @json($paymentStatus),
+                payment_status_label: @json($paymentLabel),
+                order_status: @json(
+                    (string) (
+                        $order->status
+                        ?? 'pending'
+                    )
+                ),
+                tracking_url: @json($trackingUrl)
+            };
+
+            const recentOrdersKey =
+                'quin_salon_recent_orders';
+
+            const lastOrderKey =
+                'quin_salon_last_order_code';
+
+            const browserSaveStatus =
+                document.getElementById(
+                    'browser-save-status'
+                );
+
+            /*
+            |--------------------------------------------------------------------------
+            | Simpan maksimal lima order terakhir
+            |--------------------------------------------------------------------------
+            */
+
+            function saveOrderHistory() {
+                if (!currentOrder.order_code) {
+                    return;
+                }
+
+                try {
+                    let recentOrders = [];
+
+                    const storedOrders =
+                        localStorage.getItem(
+                            recentOrdersKey
+                        );
+
+                    if (storedOrders) {
+                        const parsedOrders =
+                            JSON.parse(storedOrders);
+
+                        if (Array.isArray(parsedOrders)) {
+                            recentOrders =
+                                parsedOrders;
+                        }
+                    }
+
+                    recentOrders = recentOrders.filter(
+                        function (order) {
+                            return order.order_code
+                                !== currentOrder.order_code;
+                        }
+                    );
+
+                    recentOrders.unshift(
+                        currentOrder
+                    );
+
+                    recentOrders = recentOrders.slice(
+                        0,
+                        5
+                    );
+
+                    localStorage.setItem(
+                        recentOrdersKey,
+                        JSON.stringify(recentOrders)
+                    );
+
+                    localStorage.setItem(
+                        lastOrderKey,
+                        currentOrder.order_code
+                    );
+
+                    const cookieLifetime =
+                        60 * 60 * 24 * 180;
+
+                    document.cookie =
+                        'quin_salon_last_order_code='
+                        + encodeURIComponent(
+                            currentOrder.order_code
+                        )
+                        + '; path=/'
+                        + '; max-age='
+                        + cookieLifetime
+                        + '; SameSite=Lax';
+
+                    if (browserSaveStatus) {
+                        browserSaveStatus.className =
+                            'text-success d-block text-center';
+
+                        browserSaveStatus.innerHTML =
+                            '<i class="fa fa-circle-check me-1"></i>'
+                            + 'Pesanan tersimpan pada browser ini.';
+                    }
+                } catch (error) {
+                    if (browserSaveStatus) {
+                        browserSaveStatus.className =
+                            'text-warning d-block text-center';
+
+                        browserSaveStatus.innerHTML =
+                            '<i class="fa fa-triangle-exclamation me-1"></i>'
+                            + 'Salin kode order secara manual.';
+                    }
+                }
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | Salin kode order
+            |--------------------------------------------------------------------------
+            */
+
+            function fallbackCopy(text) {
+                const textarea =
+                    document.createElement(
+                        'textarea'
+                    );
+
+                textarea.value = text;
+                textarea.setAttribute(
+                    'readonly',
+                    ''
+                );
+
+                textarea.style.position =
+                    'fixed';
+
+                textarea.style.opacity =
+                    '0';
+
+                document.body.appendChild(
+                    textarea
+                );
+
+                textarea.select();
+
+                let copied = false;
+
+                try {
+                    copied = document.execCommand(
+                        'copy'
+                    );
+                } catch (error) {
+                    copied = false;
+                }
+
+                document.body.removeChild(
+                    textarea
+                );
+
+                return copied;
+            }
+
+            function showCopied(button) {
+                const label =
+                    button.querySelector(
+                        '.copy-order-label'
+                    );
+
+                const originalText = label
+                    ? label.textContent
+                    : '';
+
+                button.classList.remove(
+                    'btn-brand'
+                );
+
+                button.classList.add(
+                    'btn-success'
+                );
+
+                if (label) {
+                    label.textContent =
+                        'Kode Berhasil Disalin';
+                }
+
+                window.setTimeout(
+                    function () {
+                        button.classList.remove(
+                            'btn-success'
+                        );
+
+                        button.classList.add(
+                            'btn-brand'
+                        );
+
+                        if (label) {
+                            label.textContent =
+                                originalText;
+                        }
+                    },
+                    2000
+                );
+            }
+
+            document
+                .querySelectorAll(
+                    '[data-copy-order]'
+                )
+                .forEach(function (button) {
+                    button.addEventListener(
+                        'click',
+                        function () {
+                            const code =
+                                button.getAttribute(
+                                    'data-copy-order'
+                                );
+
+                            if (!code) {
+                                return;
+                            }
+
+                            if (
+                                navigator.clipboard
+                                && window.isSecureContext
+                            ) {
+                                navigator.clipboard
+                                    .writeText(code)
+                                    .then(function () {
+                                        showCopied(button);
+                                    })
+                                    .catch(function () {
+                                        if (
+                                            fallbackCopy(code)
+                                        ) {
+                                            showCopied(button);
+                                        }
+                                    });
+
+                                return;
+                            }
+
+                            if (fallbackCopy(code)) {
+                                showCopied(button);
+                            }
+                        }
+                    );
+                });
+
+            /*
+            |--------------------------------------------------------------------------
+            | Perbarui status di localStorage
+            |--------------------------------------------------------------------------
+            */
+
+            function updateStoredOrderStatus(data) {
+                try {
+                    const storedOrders =
+                        localStorage.getItem(
+                            recentOrdersKey
+                        );
+
+                    if (!storedOrders) {
+                        return;
+                    }
+
+                    const recentOrders =
+                        JSON.parse(storedOrders);
+
+                    if (!Array.isArray(recentOrders)) {
+                        return;
+                    }
+
+                    const updatedOrders =
+                        recentOrders.map(
+                            function (order) {
+                                if (
+                                    order.order_code
+                                    !== currentOrder.order_code
+                                ) {
+                                    return order;
+                                }
+
+                                return {
+                                    ...order,
+                                    payment_status:
+                                        data.payment_status
+                                        || order.payment_status,
+
+                                    payment_status_label:
+                                        data.payment_status_label
+                                        || order.payment_status_label
+                                };
+                            }
+                        );
+
+                    localStorage.setItem(
+                        recentOrdersKey,
+                        JSON.stringify(updatedOrders)
+                    );
+                } catch (error) {
+                    /*
+                     * Tidak menghentikan halaman.
+                     */
+                }
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | QRIS
+            |--------------------------------------------------------------------------
+            */
+
             @if($isQrisPending)
-                const snapToken = @json($payment->snap_token);
-                const containerId = 'snap-container';
-                const reloadButton = document.getElementById('reload-qris');
+                const snapToken =
+                    @json($paymentData->snap_token);
+
+                const reloadButton =
+                    document.getElementById(
+                        'reload-qris'
+                    );
 
                 function renderQris() {
-                    const container = document.getElementById(containerId);
+                    const container =
+                        document.getElementById(
+                            'snap-container'
+                        );
 
-                    if (!container || !window.snap || !snapToken) {
+                    if (
+                        !container
+                        || !window.snap
+                        || !snapToken
+                    ) {
                         return;
                     }
 
                     container.innerHTML = '';
 
-                    window.snap.embed(snapToken, {
-                        embedId: containerId,
-                        uiMode: 'qr',
+                    window.snap.embed(
+                        snapToken,
+                        {
+                            embedId:
+                                'snap-container',
 
-                        onSuccess: function () {
-                            checkPaymentStatus();
-                        },
+                            uiMode:
+                                'qr',
 
-                        onPending: function () {},
+                            onSuccess:
+                                function () {
+                                    checkPaymentStatus();
+                                },
 
-                        onError: function () {
-                            alert('Pembayaran gagal diproses. Silakan tampilkan ulang QRIS.');
-                        },
+                            onPending:
+                                function () {},
 
-                        onClose: function () {}
-                    });
+                            onError:
+                                function () {
+                                    alert(
+                                        'Pembayaran gagal diproses. Silakan tampilkan ulang QRIS.'
+                                    );
+                                },
+
+                            onClose:
+                                function () {}
+                        }
+                    );
                 }
 
                 renderQris();
 
                 if (reloadButton) {
-                    reloadButton.addEventListener('click', renderQris);
+                    reloadButton.addEventListener(
+                        'click',
+                        renderQris
+                    );
                 }
             @endif
 
-            const shouldCheckPaymentStatus = @json($shouldCheckPaymentStatus);
-            const statusUrl = @json(route('checkout.payment.status', $order->order_code));
-            const statusBadge = document.getElementById('payment-status-badge');
-            const statusUpdated = document.getElementById('payment-status-updated');
-            const successAlert = document.getElementById('auto-payment-success-alert');
-            const receiptButton = document.getElementById('receipt-button');
-            const snapContainer = document.getElementById('snap-container');
+            /*
+            |--------------------------------------------------------------------------
+            | Polling pembayaran
+            |--------------------------------------------------------------------------
+            */
 
-            let alreadyPaid = @json($payment && $payment->payment_status === 'paid');
+            const shouldCheckPaymentStatus =
+                @json($shouldCheckPaymentStatus);
+
+            const statusUrl =
+                @json(
+                    route(
+                        'checkout.payment.status',
+                        $orderCode
+                    )
+                );
+
+            const statusBadge =
+                document.getElementById(
+                    'payment-status-badge'
+                );
+
+            const statusUpdated =
+                document.getElementById(
+                    'payment-status-updated'
+                );
+
+            const successAlert =
+                document.getElementById(
+                    'auto-payment-success-alert'
+                );
+
+            const receiptButton =
+                document.getElementById(
+                    'receipt-button'
+                );
+
+            const snapContainer =
+                document.getElementById(
+                    'snap-container'
+                );
+
+            let alreadyPaid =
+                @json($paymentStatus === 'paid');
+
             let statusInterval = null;
 
             function updatePaymentUI(data) {
-                if (!statusBadge) {
+                if (statusBadge) {
+                    statusBadge.className =
+                        'badge bg-'
+                        + data.payment_status_class
+                        + ' rounded-pill px-3 py-2';
+
+                    statusBadge.textContent =
+                        data.payment_status_label;
+                }
+
+                if (statusUpdated) {
+                    statusUpdated.textContent =
+                        'Status terakhir dicek: '
+                        + data.checked_at;
+                }
+
+                updateStoredOrderStatus(data);
+
+                if (!data.is_paid) {
                     return;
                 }
 
-                statusBadge.className = 'badge bg-' + data.payment_status_class + ' rounded-pill px-3 py-2';
-                statusBadge.textContent = data.payment_status_label;
-
-                if (statusUpdated) {
-                    statusUpdated.textContent = 'Status terakhir dicek: ' + data.checked_at;
+                if (successAlert) {
+                    successAlert.classList.remove(
+                        'd-none'
+                    );
                 }
 
-                if (data.is_paid) {
-                    if (successAlert) {
-                        successAlert.classList.remove('d-none');
-                    }
+                if (receiptButton) {
+                    receiptButton.classList.remove(
+                        'disabled'
+                    );
 
-                    if (receiptButton) {
-                        receiptButton.classList.remove('disabled');
-                        receiptButton.href = data.receipt_url;
-                    }
+                    receiptButton.setAttribute(
+                        'aria-disabled',
+                        'false'
+                    );
 
-                    if (snapContainer) {
-                        snapContainer.innerHTML =
-                            '<div class="alert alert-success rounded-brand m-0">' +
-                            '<strong>Pembayaran berhasil.</strong><br>' +
-                            'Status pembayaran sudah dikonfirmasi oleh sistem/admin.' +
-                            '</div>';
-                    }
+                    receiptButton.href =
+                        data.receipt_url;
+                }
 
-                    alreadyPaid = true;
+                if (snapContainer) {
+                    snapContainer.innerHTML =
+                        '<div class="alert alert-success rounded-brand m-0">'
+                        + '<strong>Pembayaran berhasil.</strong><br>'
+                        + 'Status pembayaran telah dikonfirmasi.'
+                        + '</div>';
+                }
 
-                    if (statusInterval) {
-                        clearInterval(statusInterval);
-                    }
+                alreadyPaid = true;
+
+                if (statusInterval) {
+                    window.clearInterval(
+                        statusInterval
+                    );
                 }
             }
 
             function checkPaymentStatus() {
-                if (!shouldCheckPaymentStatus || alreadyPaid) {
+                if (
+                    !shouldCheckPaymentStatus
+                    || alreadyPaid
+                    || document.hidden
+                ) {
                     return;
                 }
 
-                fetch(statusUrl, {
-                    method: 'GET',
-                    headers: {
-                        'Accept': 'application/json',
-                        'X-Requested-With': 'XMLHttpRequest'
-                    },
-                    cache: 'no-store'
-                })
+                fetch(
+                    statusUrl,
+                    {
+                        method: 'GET',
+
+                        headers: {
+                            'Accept':
+                                'application/json',
+
+                            'X-Requested-With':
+                                'XMLHttpRequest'
+                        },
+
+                        cache:
+                            'no-store'
+                    }
+                )
                     .then(function (response) {
                         if (!response.ok) {
-                            throw new Error('Gagal mengecek status pembayaran.');
+                            throw new Error(
+                                'Status gagal diperiksa.'
+                            );
                         }
 
                         return response.json();
@@ -727,12 +1659,36 @@
                     .catch(function () {});
             }
 
-            window.checkPaymentStatus = checkPaymentStatus;
+            window.checkPaymentStatus =
+                checkPaymentStatus;
 
-            if (shouldCheckPaymentStatus && !alreadyPaid) {
+            if (
+                shouldCheckPaymentStatus
+                && !alreadyPaid
+            ) {
                 checkPaymentStatus();
-                statusInterval = setInterval(checkPaymentStatus, 5000);
+
+                statusInterval =
+                    window.setInterval(
+                        checkPaymentStatus,
+                        5000
+                    );
             }
+
+            document.addEventListener(
+                'visibilitychange',
+                function () {
+                    if (
+                        !document.hidden
+                        && shouldCheckPaymentStatus
+                        && !alreadyPaid
+                    ) {
+                        checkPaymentStatus();
+                    }
+                }
+            );
+
+            saveOrderHistory();
         });
     </script>
 @endsection

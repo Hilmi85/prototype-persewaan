@@ -1,35 +1,180 @@
 @extends('admin.layouts.master')
 
-@section('title', 'Data Recommendation Rule')
+@section('title', 'Data Rule Rekomendasi')
 
 @section('content')
+@php
+    /*
+    |--------------------------------------------------------------------------
+    | Persiapan data halaman
+    |--------------------------------------------------------------------------
+    */
+
+    $ruleList = $rules ?? collect();
+
+    $totalRules = (int) ($stats['total'] ?? 0);
+    $activeRules = (int) ($stats['active'] ?? 0);
+    $inactiveRules = (int) ($stats['inactive'] ?? 0);
+    $defaultRules = (int) ($stats['default_active'] ?? 0);
+
+    /*
+     * Aman digunakan untuk Collection maupun paginator.
+     */
+    $displayedRuleCount = method_exists($ruleList, 'total')
+        ? $ruleList->total()
+        : $ruleList->count();
+@endphp
+
 <div class="page-heading">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
         <div>
             <h3>Data Rule Rekomendasi</h3>
+
             <p class="text-muted mb-0">
-                Kelola aturan IF-THEN berdasarkan jenis acara, kategori adat, gender, kebutuhan rias, dan budget.
+                Kelola basis pengetahuan IF-THEN untuk rekomendasi
+                paket bundling Quin Salon.
             </p>
         </div>
 
-        <a href="{{ route('recommendation-rules.create') }}" class="btn btn-primary">
-            <i class="bi bi-plus-circle me-1"></i> Tambah Rule
+        <a
+            href="{{ route('recommendation-rules.create') }}"
+            class="btn btn-primary"
+        >
+            <i class="bi bi-plus-circle me-1"></i>
+            Tambah Rule
         </a>
     </div>
 </div>
 
 <div class="page-content">
     <section class="section">
+        {{-- PESAN BERHASIL --}}
         @if(session('success'))
             <div class="alert alert-success alert-dismissible fade show">
+                <i class="bi bi-check-circle me-1"></i>
+
                 {{ session('success') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="alert"
+                    aria-label="Tutup"
+                ></button>
+            </div>
+        @endif
+
+        {{-- PESAN ERROR --}}
+        @if(session('error'))
+            <div class="alert alert-danger alert-dismissible fade show">
+                <i class="bi bi-exclamation-circle me-1"></i>
+
+                {{ session('error') }}
+
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="alert"
+                    aria-label="Tutup"
+                ></button>
+            </div>
+        @endif
+
+        {{-- STATISTIK RULE --}}
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-lg-3">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <small class="text-muted d-block mb-1">
+                            Total Rule
+                        </small>
+
+                        <h3 class="mb-0">
+                            {{ $totalRules }}
+                        </h3>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-6 col-lg-3">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <small class="text-muted d-block mb-1">
+                            Rule Aktif
+                        </small>
+
+                        <h3 class="text-success mb-0">
+                            {{ $activeRules }}
+                        </h3>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-6 col-lg-3">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <small class="text-muted d-block mb-1">
+                            Rule Nonaktif
+                        </small>
+
+                        <h3 class="text-secondary mb-0">
+                            {{ $inactiveRules }}
+                        </h3>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-6 col-lg-3">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <small class="text-muted d-block mb-1">
+                            Rule Default Aktif
+                        </small>
+
+                        <h3 class="{{ $defaultRules === 1 ? 'text-success' : 'text-warning' }} mb-0">
+                            {{ $defaultRules }}
+                        </h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- PERINGATAN RULE DEFAULT --}}
+        @if($defaultRules === 0)
+            <div class="alert alert-warning">
+                <i class="bi bi-exclamation-triangle me-1"></i>
+
+                Belum terdapat rule default aktif. Buat satu rule tanpa
+                kondisi dan arahkan outputnya ke
+                <strong>Paket Custom</strong>.
+            </div>
+        @elseif($defaultRules > 1)
+            <div class="alert alert-danger">
+                <i class="bi bi-exclamation-triangle me-1"></i>
+
+                Ditemukan lebih dari satu rule default aktif.
+                Nonaktifkan rule default yang berlebihan.
             </div>
         @endif
 
         <div class="card">
             <div class="card-header">
-                <h4 class="card-title mb-0">Daftar Rule-Based Recommendation</h4>
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <h4 class="card-title mb-1">
+                            Daftar Rule-Based Recommendation
+                        </h4>
+
+                        <p class="text-muted small mb-0">
+                            Rule aktif ditampilkan lebih dahulu, kemudian
+                            diurutkan berdasarkan prioritas.
+                        </p>
+                    </div>
+
+                    <span class="badge bg-light text-dark border">
+                        {{ $displayedRuleCount }} data
+                    </span>
+                </div>
             </div>
 
             <div class="card-body">
@@ -37,66 +182,306 @@
                     <table class="table table-striped table-hover align-middle mb-0">
                         <thead>
                             <tr>
-                                <th>No</th>
-                                <th>Kode</th>
-                                <th>Nama Rule</th>
-                                <th>Output Bundle</th>
-                                <th>Kondisi IF</th>
-                                <th>Prioritas</th>
-                                <th>Status</th>
-                                <th style="width: 160px;">Aksi</th>
+                                <th style="width: 60px;">
+                                    No.
+                                </th>
+
+                                <th>
+                                    Kode dan Nama Rule
+                                </th>
+
+                                <th>
+                                    Output Paket
+                                </th>
+
+                                <th>
+                                    Kondisi IF
+                                </th>
+
+                                <th class="text-center">
+                                    Prioritas
+                                </th>
+
+                                <th>
+                                    Status
+                                </th>
+
+                                <th style="width: 150px;">
+                                    Aksi
+                                </th>
                             </tr>
                         </thead>
 
                         <tbody>
-                            @forelse($rules as $index => $rule)
-                                <tr>
-                                    <td>{{ $index + 1 }}</td>
+                            @forelse($ruleList as $index => $rule)
+                                @php
+                                    /*
+                                     * Rule default adalah rule yang seluruh
+                                     * kondisi IF-nya kosong/null.
+                                     */
+                                    $isDefaultRule =
+                                        (
+                                            is_null($rule->jenis_acara)
+                                            || $rule->jenis_acara === ''
+                                        )
+                                        && (
+                                            is_null($rule->kategori_adat)
+                                            || $rule->kategori_adat === ''
+                                        )
+                                        && (
+                                            is_null($rule->gender)
+                                            || $rule->gender === ''
+                                        )
+                                        && is_null($rule->butuh_rias)
+                                        && (
+                                            is_null($rule->budget)
+                                            || $rule->budget === ''
+                                        );
+
+                                    /*
+                                     * Menghitung jumlah kondisi rule
+                                     * yang benar-benar digunakan.
+                                     */
+                                    $specificity = collect([
+                                        $rule->jenis_acara,
+                                        $rule->kategori_adat,
+                                        $rule->gender,
+                                        $rule->butuh_rias,
+                                        $rule->budget,
+                                    ])->filter(function ($value) {
+                                        return !is_null($value)
+                                            && $value !== '';
+                                    })->count();
+
+                                    /*
+                                     * Nomor baris aman untuk Collection
+                                     * maupun paginator.
+                                     */
+                                    $rowNumber = $index + 1;
+
+                                    if (
+                                        method_exists($ruleList, 'firstItem')
+                                        && $ruleList->firstItem()
+                                    ) {
+                                        $rowNumber =
+                                            $ruleList->firstItem() + $index;
+                                    }
+
+                                    $bundle = $rule->bundle ?? null;
+                                @endphp
+
+                                <tr class="{{ !(bool) $rule->is_active ? 'opacity-75' : '' }}">
                                     <td>
-                                        <span class="badge bg-light text-dark border">
-                                            {{ $rule->rule_code ?? '-' }}
-                                        </span>
+                                        {{ $rowNumber }}
                                     </td>
-                                    <td class="fw-semibold">{{ $rule->rule_name }}</td>
-                                    <td>{{ $rule->bundle->bundle_name ?? '-' }}</td>
+
                                     <td>
-                                        <div class="small">
-                                            <div>Jenis Acara: <strong>{{ $rule->jenis_acara ?? 'Semua' }}</strong></div>
-                                            <div>Adat: <strong>{{ $rule->kategori_adat ?? 'Semua' }}</strong></div>
-                                            <div>Gender: <strong>{{ $rule->gender ?? 'Semua' }}</strong></div>
-                                            <div>Rias: <strong>{{ is_null($rule->butuh_rias) ? 'Semua' : ($rule->butuh_rias ? 'Ya' : 'Tidak') }}</strong></div>
-                                            <div>Budget: <strong>{{ $rule->budget ?? 'Semua' }}</strong></div>
+                                        <div class="d-flex flex-column gap-1">
+                                            <div>
+                                                <span class="fw-semibold">
+                                                    {{ $rule->rule_name }}
+                                                </span>
+
+                                                @if($isDefaultRule)
+                                                    <span class="badge bg-warning text-dark ms-1">
+                                                        ELSE
+                                                    </span>
+                                                @endif
+                                            </div>
+
+                                            <div>
+                                                <span class="badge bg-light text-dark border">
+                                                    {{ $rule->rule_code ?: 'Kode belum tersedia' }}
+                                                </span>
+                                            </div>
+
+                                            @if(!empty($rule->notes))
+                                                <small class="text-muted">
+                                                    {{ \Illuminate\Support\Str::limit(
+                                                        $rule->notes,
+                                                        90
+                                                    ) }}
+                                                </small>
+                                            @endif
                                         </div>
                                     </td>
-                                    <td>{{ $rule->priority }}</td>
+
                                     <td>
-                                        @if($rule->is_active)
-                                            <span class="badge bg-success">Aktif</span>
+                                        @if($bundle)
+                                            <div class="fw-semibold">
+                                                {{ $bundle->bundle_name }}
+                                            </div>
+
+                                            <small class="text-muted">
+                                                Rp{{ number_format(
+                                                    (float) ($bundle->price ?? 0),
+                                                    0,
+                                                    ',',
+                                                    '.'
+                                                ) }}
+                                            </small>
+
+                                            <div class="mt-1">
+                                                @if((bool) ($bundle->is_active ?? false))
+                                                    <span class="badge bg-success">
+                                                        Bundle aktif
+                                                    </span>
+                                                @else
+                                                    <span class="badge bg-danger">
+                                                        Bundle nonaktif
+                                                    </span>
+                                                @endif
+                                            </div>
                                         @else
-                                            <span class="badge bg-secondary">Nonaktif</span>
+                                            <span class="badge bg-danger">
+                                                Bundle tidak ditemukan
+                                            </span>
                                         @endif
                                     </td>
+
                                     <td>
-                                        <div class="d-flex gap-2">
-                                            <a href="{{ route('recommendation-rules.edit', $rule->id) }}" class="btn btn-sm btn-warning">
+                                        @if($isDefaultRule)
+                                            <div class="alert alert-warning py-2 px-3 mb-0">
+                                                <small>
+                                                    ELSE: digunakan ketika tidak
+                                                    ada rule utama yang cocok.
+                                                </small>
+                                            </div>
+                                        @else
+                                            <div class="d-flex flex-wrap gap-1">
+                                                @if(!empty($rule->jenis_acara))
+                                                    <span class="badge bg-light text-dark border">
+                                                        Acara:
+                                                        {{ $rule->jenis_acara }}
+                                                    </span>
+                                                @endif
+
+                                                @if(!empty($rule->kategori_adat))
+                                                    <span class="badge bg-light text-dark border">
+                                                        Adat:
+                                                        {{ $rule->kategori_adat }}
+                                                    </span>
+                                                @endif
+
+                                                @if(!empty($rule->gender))
+                                                    <span class="badge bg-light text-dark border">
+                                                        Gender:
+                                                        {{ $rule->gender }}
+                                                    </span>
+                                                @endif
+
+                                                @if(!is_null($rule->butuh_rias))
+                                                    <span class="badge bg-light text-dark border">
+                                                        Rias:
+                                                        {{ (bool) $rule->butuh_rias ? 'Ya' : 'Tidak' }}
+                                                    </span>
+                                                @endif
+
+                                                @if(!empty($rule->budget))
+                                                    <span class="badge bg-light text-dark border">
+                                                        Budget:
+                                                        {{ $rule->budget }}
+                                                    </span>
+                                                @endif
+                                            </div>
+
+                                            <small class="text-muted d-block mt-2">
+                                                {{ $specificity }} dari 5 kondisi digunakan.
+                                            </small>
+                                        @endif
+                                    </td>
+
+                                    <td class="text-center">
+                                        <span class="badge bg-light text-dark border">
+                                            {{ $rule->priority }}
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        @if((bool) $rule->is_active)
+                                            <span class="badge bg-success">
+                                                Aktif
+                                            </span>
+                                        @else
+                                            <span class="badge bg-secondary">
+                                                Nonaktif
+                                            </span>
+                                        @endif
+                                    </td>
+
+                                    <td>
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <a
+                                                href="{{ route(
+                                                    'recommendation-rules.edit',
+                                                    $rule->id
+                                                ) }}"
+                                                class="btn btn-sm btn-warning"
+                                                title="Edit rule"
+                                            >
                                                 <i class="bi bi-pencil-square"></i>
                                             </a>
 
-                                            <form action="{{ route('recommendation-rules.destroy', $rule->id) }}" method="POST" onsubmit="return confirm('Yakin ingin menghapus rule ini?')">
-                                                @csrf
-                                                @method('DELETE')
+                                            @if((bool) $rule->is_active)
+                                                <form
+                                                    action="{{ route(
+                                                        'recommendation-rules.destroy',
+                                                        $rule->id
+                                                    ) }}"
+                                                    method="POST"
+                                                    onsubmit="return confirm('Nonaktifkan rule ini? Data rule tetap tersimpan di database.')"
+                                                >
+                                                    @csrf
+                                                    @method('DELETE')
 
-                                                <button type="submit" class="btn btn-sm btn-danger">
-                                                    <i class="bi bi-trash"></i>
-                                                </button>
-                                            </form>
+                                                    <button
+                                                        type="submit"
+                                                        class="btn btn-sm btn-secondary"
+                                                        title="Nonaktifkan rule"
+                                                    >
+                                                        <i class="bi bi-power"></i>
+                                                    </button>
+                                                </form>
+                                            @else
+                                                <a
+                                                    href="{{ route(
+                                                        'recommendation-rules.edit',
+                                                        $rule->id
+                                                    ) }}"
+                                                    class="btn btn-sm btn-success"
+                                                    title="Aktifkan kembali melalui halaman edit"
+                                                >
+                                                    <i class="bi bi-arrow-counterclockwise"></i>
+                                                </a>
+                                            @endif
                                         </div>
                                     </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="8" class="text-center text-muted py-4">
-                                        Belum ada rule rekomendasi.
+                                    <td
+                                        colspan="7"
+                                        class="text-center py-5"
+                                    >
+                                        <i class="bi bi-diagram-3 fs-1 text-muted"></i>
+
+                                        <h6 class="mt-3 mb-1">
+                                            Belum ada rule rekomendasi
+                                        </h6>
+
+                                        <p class="text-muted small mb-3">
+                                            Tambahkan rule pertama untuk
+                                            memulai basis pengetahuan.
+                                        </p>
+
+                                        <a
+                                            href="{{ route(
+                                                'recommendation-rules.create'
+                                            ) }}"
+                                            class="btn btn-primary btn-sm"
+                                        >
+                                            Tambah Rule
+                                        </a>
                                     </td>
                                 </tr>
                             @endforelse
@@ -104,9 +489,22 @@
                     </table>
                 </div>
 
+                {{-- PAGINATION, JIKA CONTROLLER MENGGUNAKAN PAGINATE --}}
+                @if(
+                    method_exists($ruleList, 'hasPages')
+                    && $ruleList->hasPages()
+                )
+                    <div class="d-flex justify-content-end mt-4">
+                        {{ $ruleList->links() }}
+                    </div>
+                @endif
+
                 <div class="alert alert-info mt-4 mb-0">
                     <strong>Catatan:</strong>
-                    Kolom yang dikosongkan akan dianggap sebagai wildcard atau berlaku untuk semua kondisi.
+
+                    field kosong dianggap sebagai wildcard. Rule tanpa
+                    kondisi berfungsi sebagai ELSE. Tombol nonaktifkan
+                    tidak menghapus data rule dari database.
                 </div>
             </div>
         </div>
