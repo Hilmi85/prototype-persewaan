@@ -55,7 +55,7 @@
                         atau gunakan rekomendasi paket agar tampilan acara lebih serasi dan praktis.
                     </p>
 
-                    <div class="d-flex flex-wrap gap-2 mb-5">
+                    {{-- <div class="d-flex flex-wrap gap-2 mb-5">
                         <a href="#koleksi-unggulan" class="btn btn-brand rounded-pill px-4 py-3">
                             <i class="fa fa-shirt me-2"></i>Lihat Koleksi
                         </a>
@@ -67,7 +67,7 @@
                         <a href="{{ route('order.track.index') }}" class="btn btn-cream rounded-pill px-4 py-3">
                             <i class="fa fa-magnifying-glass me-2"></i>Cek Pesanan
                         </a>
-                    </div>
+                    </div> --}}
 
                     <div class="row g-3 qs-stagger">
                         <div class="col-6 col-md-4">
@@ -193,48 +193,48 @@
             </div>
         </div>
 
-        <div class="card border-0 rounded-brand shadow-brand mt-5 qs-reveal">
-            <div class="card-body p-3 p-lg-4">
-                <div class="row g-3 align-items-center">
-                    <div class="col-lg-3">
-                        <h5 class="fw-bold text-brand-dark mb-1">
-                            Mau mulai dari mana?
-                        </h5>
-                        <p class="text-soft small mb-lg-0">
-                            Pilih kebutuhan utama Anda.
-                        </p>
-                    </div>
+            {{-- <div class="card border-0 rounded-brand shadow-brand mt-5 qs-reveal">
+                <div class="card-body p-3 p-lg-4">
+                    <div class="row g-3 align-items-center">
+                        <div class="col-lg-3">
+                            <h5 class="fw-bold text-brand-dark mb-1">
+                                Mau mulai dari mana?
+                            </h5>
+                            <p class="text-soft small mb-lg-0">
+                                Pilih kebutuhan utama Anda.
+                            </p>
+                        </div>
 
-                    <div class="col-lg-9">
-                        <div class="row g-2">
-                            <div class="col-6 col-md-3">
-                                <a href="{{ route('catalog') }}" class="btn btn-brand-outline rounded-pill w-100">
-                                    <i class="fa fa-shirt me-2"></i>Baju
-                                </a>
-                            </div>
+                        <div class="col-lg-9">
+                            <div class="row g-2">
+                                <div class="col-6 col-md-3">
+                                    <a href="{{ route('catalog') }}" class="btn btn-brand-outline rounded-pill w-100">
+                                        <i class="fa fa-shirt me-2"></i>Baju
+                                    </a>
+                                </div>
 
-                            <div class="col-6 col-md-3">
-                                <a href="{{ route('accessories.index') }}" class="btn btn-brand-outline rounded-pill w-100">
-                                    <i class="fa fa-crown me-2"></i>Aksesoris
-                                </a>
-                            </div>
+                                <div class="col-6 col-md-3">
+                                    <a href="{{ route('accessories.index') }}" class="btn btn-brand-outline rounded-pill w-100">
+                                        <i class="fa fa-crown me-2"></i>Aksesoris
+                                    </a>
+                                </div>
 
-                            <div class="col-6 col-md-3">
-                                <a href="{{ route('rias.index') }}" class="btn btn-brand-outline rounded-pill w-100">
-                                    <i class="fa fa-wand-magic-sparkles me-2"></i>Rias
-                                </a>
-                            </div>
+                                <div class="col-6 col-md-3">
+                                    <a href="{{ route('rias.index') }}" class="btn btn-brand-outline rounded-pill w-100">
+                                        <i class="fa fa-wand-magic-sparkles me-2"></i>Rias
+                                    </a>
+                                </div>
 
-                            <div class="col-6 col-md-3">
-                                <a href="{{ route('recommendation.index') }}" class="btn btn-brand rounded-pill w-100">
-                                    <i class="fa fa-gift me-2"></i>Paket
-                                </a>
+                                <div class="col-6 col-md-3">
+                                    <a href="{{ route('recommendation.index') }}" class="btn btn-brand rounded-pill w-100">
+                                        <i class="fa fa-gift me-2"></i>Paket
+                                    </a>
+                                </div>
                             </div>
                         </div>
                     </div>
                 </div>
-            </div>
-        </div>
+            </div> --}}
    </div>
 </section>
 
@@ -871,7 +871,7 @@
                         <div id="faqThree" class="accordion-collapse collapse" aria-labelledby="faqThreeHeading" data-bs-parent="#homeFaqAccordion">
                             <div class="accordion-body text-soft">
                                 Setelah checkout, pelanggan dapat membuka halaman cek pesanan untuk melihat informasi
-                                dan status pemesanan.
+                                dan status pemesanan dengan menggunakan kode order dan nomor whatsapp yang digunakan.
                             </div>
                         </div>
                     </div>
@@ -932,11 +932,11 @@
                     @endif
                 </div>
 
-                @if($whatsappNumber)
+                {{-- @if($whatsappNumber)
                     <p class="text-soft small mt-3 mb-0">
                         WhatsApp Admin: {{ $whatsappNumber }}
                     </p>
-                @endif
+                @endif --}}
             </div>
         </div>
     </div>

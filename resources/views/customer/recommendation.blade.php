@@ -122,7 +122,7 @@
                         pengelola Quin Salon.
                     </p>
 
-                    <div class="d-flex flex-wrap gap-2 mb-5">
+                    {{-- <div class="d-flex flex-wrap gap-2 mb-5">
                         <a
                             href="#form-rekomendasi"
                             class="btn btn-brand rounded-pill px-4 py-3"
@@ -146,7 +146,7 @@
                             <i class="fa fa-cart-shopping me-2"></i>
                             Keranjang
                         </a>
-                    </div>
+                    </div> --}}
 
                     <div class="row g-3 qs-stagger">
                         <div class="col-6 col-md-4">
