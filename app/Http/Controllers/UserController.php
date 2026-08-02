@@ -4,20 +4,61 @@ namespace App\Http\Controllers;
 
 use App\Models\Role;
 use App\Models\User;
+use App\Support\AdminTable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 
 class UserController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $users = User::with('role')->orderBy('fullname')->get();
-        return view('admin.user.index', compact('users'));
+        $search = AdminTable::search($request);
+        $roleId = $request->integer('role_id');
+
+        $users = User::with('role')
+            ->when(
+                $search,
+                function ($query, string $search): void {
+                    $query->where(
+                        function ($query) use ($search): void {
+                            $query
+                                ->where('username', 'like', "%{$search}%")
+                                ->orWhere('fullname', 'like', "%{$search}%")
+                                ->orWhere('email', 'like', "%{$search}%")
+                                ->orWhere('phone', 'like', "%{$search}%")
+                                ->orWhere('address', 'like', "%{$search}%");
+                        }
+                    );
+                }
+            )
+            ->when(
+                $roleId > 0,
+                fn ($query) => $query->where('role_id', $roleId)
+            )
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate(
+                AdminTable::perPage($request)
+            )
+            ->withQueryString();
+
+        $roles = Role::query()
+            ->orderBy('role_name')
+            ->get();
+
+        return view(
+            'admin.user.index',
+            compact(
+                'users',
+                'roles'
+            )
+        );
     }
 
     public function create()
     {
         $roles = Role::orderBy('role_name')->get();
+
         return view('admin.user.create', compact('roles'));
     }
 
@@ -43,6 +84,7 @@ class UserController extends Controller
     public function edit(User $user)
     {
         $roles = Role::orderBy('role_name')->get();
+
         return view('admin.user.edit', compact('user', 'roles'));
     }
 
@@ -50,15 +92,15 @@ class UserController extends Controller
     {
         $validated = $request->validate([
             'fullname' => 'required|string|max:255',
-            'username' => 'required|string|max:255|unique:users,username,' . $user->id,
-            'phone' => 'required|string|max:20|unique:users,phone,' . $user->id,
-            'email' => 'nullable|email|unique:users,email,' . $user->id,
+            'username' => 'required|string|max:255|unique:users,username,'.$user->id,
+            'phone' => 'required|string|max:20|unique:users,phone,'.$user->id,
+            'email' => 'nullable|email|unique:users,email,'.$user->id,
             'address' => 'nullable|string',
             'password' => 'nullable|string|min:8|confirmed',
             'role_id' => 'required|exists:roles,id',
         ]);
 
-        if (!empty($validated['password'])) {
+        if (! empty($validated['password'])) {
             $validated['password'] = Hash::make($validated['password']);
         } else {
             unset($validated['password']);

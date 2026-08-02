@@ -56,7 +56,7 @@ class ExpiredOrderService
             ->where('expired_at', '<=', now())
             ->first();
 
-        if (!$payment) {
+        if (! $payment) {
             return null;
         }
 
@@ -71,7 +71,7 @@ class ExpiredOrderService
                 ->lockForUpdate()
                 ->first();
 
-            if (!$lockedPayment) {
+            if (! $lockedPayment) {
                 return null;
             }
 
@@ -83,16 +83,20 @@ class ExpiredOrderService
                 return null;
             }
 
-            if (!$lockedPayment->expired_at || $lockedPayment->expired_at->gt(now())) {
+            if (! $lockedPayment->expired_at || $lockedPayment->expired_at->gt(now())) {
                 return null;
             }
 
-            $order = Order::with(['user', 'rentalBookings'])
+            $order = Order::with([
+                'user',
+                'rentalBookings',
+                'serviceAppointments',
+            ])
                 ->whereKey($lockedPayment->order_id)
                 ->lockForUpdate()
                 ->first();
 
-            if (!$order) {
+            if (! $order) {
                 return null;
             }
 
@@ -106,18 +110,31 @@ class ExpiredOrderService
             ]);
 
             $order->update([
-                'status' => 'cancelled',
+                'status' => 'expired',
             ]);
 
             $cancelledBookings = 0;
 
             foreach ($order->rentalBookings as $booking) {
-                if (!in_array($booking->booking_status, ['cancelled', 'returned'], true)) {
+                if (! in_array($booking->booking_status, ['cancelled', 'returned'], true)) {
                     $booking->update([
                         'booking_status' => 'cancelled',
                     ]);
 
                     $cancelledBookings++;
+                }
+            }
+
+            $cancelledAppointments = 0;
+            foreach ($order->serviceAppointments as $appointment) {
+                if (! in_array($appointment->appointment_status, [
+                    'cancelled',
+                    'completed',
+                ], true)) {
+                    $appointment->update([
+                        'appointment_status' => 'cancelled',
+                    ]);
+                    $cancelledAppointments++;
                 }
             }
 
@@ -129,6 +146,7 @@ class ExpiredOrderService
                 'payment_code' => $lockedPayment->payment_code,
                 'expired_at' => optional($lockedPayment->expired_at)->format('d-m-Y H:i'),
                 'cancelled_bookings' => $cancelledBookings,
+                'cancelled_appointments' => $cancelledAppointments,
             ];
         });
     }

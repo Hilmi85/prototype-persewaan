@@ -19,9 +19,17 @@ class UserFactory extends Factory
             'password' => static::$password ??= Hash::make('password'),
             'fullname' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
+            'email_verified_at' => now(),
             'phone' => fake()->phoneNumber(),
             'address' => fake()->address(),
-            'role_id' => fake()->numberBetween(1, 2),
+            'role_id' => null,
         ];
+    }
+
+    public function unverified(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'email_verified_at' => null,
+        ]);
     }
 }

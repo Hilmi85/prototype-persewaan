@@ -55,6 +55,12 @@ return [
     'url' => env('APP_URL', 'http://localhost'),
 
     /*
+    | Arahkan seluruh halaman ke satu origin agar cookie session dan token
+    | CSRF tidak terpecah antara domain, alamat IP, atau port yang berbeda.
+    */
+    'enforce_canonical_url' => (bool) env('APP_ENFORCE_CANONICAL_URL', false),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------

@@ -6,6 +6,7 @@ use App\Models\Bundle;
 use App\Models\Category;
 use App\Models\ContactSetting;
 use App\Models\Item;
+use App\Support\ItemOptions;
 use Illuminate\Http\Request;
 
 class IndexController extends Controller
@@ -14,18 +15,23 @@ class IndexController extends Controller
     {
         $featuredItems = Item::with(['category', 'itemVariants'])
             ->where('is_active', true)
-            ->where('item_type', 'baju_adat')
-            ->latest()
+            ->whereIn('item_type', ItemOptions::clothingDatabaseValues())
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->take(8)
             ->get();
 
         $featuredBundles = Bundle::with(['bundleItems.item.category', 'bundleItems.item.itemVariants'])
             ->where('is_active', true)
-            ->latest()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->take(3)
             ->get();
 
-        $contact = ContactSetting::where('is_active', true)->first();
+        $contact = ContactSetting::where('is_active', true)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->first();
 
         return view('customer.index', compact('featuredItems', 'featuredBundles', 'contact'));
     }
@@ -33,15 +39,15 @@ class IndexController extends Controller
     public function catalog(Request $request)
     {
         $categories = Category::whereHas('items', function ($query) {
-                $query->where('is_active', true)
-                    ->where('item_type', 'baju_adat');
-            })
+            $query->where('is_active', true)
+                ->whereIn('item_type', ItemOptions::clothingDatabaseValues());
+        })
             ->orderBy('cat_name')
             ->get();
 
         $query = Item::with(['category', 'itemVariants'])
             ->where('is_active', true)
-            ->where('item_type', 'baju_adat')
+            ->whereIn('item_type', ItemOptions::clothingDatabaseValues())
             ->when($request->filled('keyword'), function ($query) use ($request) {
                 $keyword = trim($request->keyword);
 
@@ -60,7 +66,7 @@ class IndexController extends Controller
             ->when($request->filled('gender'), function ($query) use ($request) {
                 $query->where(function ($subQuery) use ($request) {
                     $subQuery->where('gender', $request->gender)
-                        ->orWhere('gender', 'Unisex')
+                        ->orWhereIn('gender', ['Tidak Ditentukan', 'Unisex'])
                         ->orWhereNull('gender');
                 });
             });
@@ -69,7 +75,9 @@ class IndexController extends Controller
             'price_low' => $query->orderBy('price'),
             'price_high' => $query->orderByDesc('price'),
             'name_asc' => $query->orderBy('name'),
-            default => $query->latest(),
+            default => $query
+                ->orderByDesc('created_at')
+                ->orderByDesc('id'),
         };
 
         $items = $query
@@ -81,12 +89,12 @@ class IndexController extends Controller
         $catalogGroups = $rawItems
             ->groupBy(function ($item) {
                 return $item->category->cat_name
-                    ?? ($item->adat_category ? 'Baju Adat ' . $item->adat_category : 'Baju Adat Lainnya');
+                    ?? ($item->adat_category ? 'Pakaian '.$item->adat_category : 'Pakaian Lainnya');
             })
             ->map(function ($groupItems, $groupName) {
                 return [
                     'label' => $groupName,
-                    'description' => 'Pilihan koleksi ' . strtolower($groupName) . ' yang tersedia di Quin Salon.',
+                    'description' => 'Pilihan koleksi '.strtolower($groupName).' yang tersedia di Quin Salon.',
                     'items' => $groupItems->values(),
                 ];
             })
@@ -100,15 +108,15 @@ class IndexController extends Controller
     public function accessories(Request $request)
     {
         $categories = Category::whereHas('items', function ($query) {
-                $query->where('is_active', true)
-                    ->where('item_type', 'aksesoris');
-            })
+            $query->where('is_active', true)
+                ->whereIn('item_type', ItemOptions::accessoryDatabaseValues());
+        })
             ->orderBy('cat_name')
             ->get();
 
         $query = Item::with(['category', 'itemVariants'])
             ->where('is_active', true)
-            ->where('item_type', 'aksesoris')
+            ->whereIn('item_type', ItemOptions::accessoryDatabaseValues())
             ->when($request->filled('keyword'), function ($query) use ($request) {
                 $keyword = trim($request->keyword);
 
@@ -126,7 +134,9 @@ class IndexController extends Controller
             'price_low' => $query->orderBy('price'),
             'price_high' => $query->orderByDesc('price'),
             'name_asc' => $query->orderBy('name'),
-            default => $query->latest(),
+            default => $query
+                ->orderByDesc('created_at')
+                ->orderByDesc('id'),
         };
 
         $items = $query
@@ -138,7 +148,7 @@ class IndexController extends Controller
 
     public function showItem(Item $item)
     {
-        abort_if(!$item->is_active, 404);
+        abort_if(! $item->is_active, 404);
 
         $item->load([
             'category',
@@ -150,7 +160,7 @@ class IndexController extends Controller
 
     public function showBundle(Bundle $bundle)
     {
-        abort_if(!$bundle->is_active, 404);
+        abort_if(! $bundle->is_active, 404);
 
         $bundle->load([
             'bundleItems.item.category',

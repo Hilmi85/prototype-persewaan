@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Services\ExpiredOrderService;
+use App\Support\AdminTable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -18,10 +19,18 @@ class OrderController extends Controller
             'payment_method',
             'date_from',
             'date_to',
+            'per_page',
         ]);
 
         $orders = Order::query()
-            ->with(['user', 'orderItems.item', 'orderBundles.bundle', 'payments', 'rentalBookings'])
+            ->with([
+                'user',
+                'orderItems.item',
+                'orderBundles.bundle',
+                'payments',
+                'rentalBookings',
+                'serviceAppointments.item',
+            ])
             ->when($filters['search'] ?? null, function ($query, $search) {
                 $search = trim($search);
 
@@ -29,10 +38,10 @@ class OrderController extends Controller
                     $q->where('order_code', 'like', "%{$search}%")
                         ->orWhere('jenis_acara', 'like', "%{$search}%")
                         ->orWhereHas('user', function ($userQuery) use ($search) {
-                        $userQuery->where('fullname', 'like', "%{$search}%")
-                            ->orWhere('phone', 'like', "%{$search}%")
-                            ->orWhere('email', 'like', "%{$search}%");
-                    });
+                            $userQuery->where('fullname', 'like', "%{$search}%")
+                                ->orWhere('phone', 'like', "%{$search}%")
+                                ->orWhere('email', 'like', "%{$search}%");
+                        });
                 });
             })
             ->when($filters['order_status'] ?? null, function ($query, $status) {
@@ -54,8 +63,11 @@ class OrderController extends Controller
             ->when($filters['date_to'] ?? null, function ($query, $date) {
                 $query->whereDate('created_at', '<=', $date);
             })
-            ->latest()
-            ->paginate(10)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate(
+                AdminTable::perPage($request)
+            )
             ->withQueryString();
 
         $expiredPendingCount = $expiredOrderService->countExpiredPendingQrisOrders();
@@ -70,8 +82,11 @@ class OrderController extends Controller
             'orderItems.item',
             'orderItems.orderItemVariants.itemVariant',
             'orderBundles.bundle',
+            'recommendedBundle',
+            'recommendationHistory',
             'payments',
             'rentalBookings.returnedBy',
+            'serviceAppointments.item',
         ]);
 
         return view('admin.order.show', compact('order'));
@@ -80,11 +95,14 @@ class OrderController extends Controller
     public function updateStatus(Request $request, Order $order)
     {
         $validated = $request->validate([
-            'status' => 'required|in:pending,confirmed,booked,in_progress,completed,cancelled',
+            'status' => 'required|in:pending,confirmed,booked,in_progress,completed,cancelled,expired',
         ]);
 
         DB::transaction(function () use ($order, $validated) {
-            $order = Order::with('rentalBookings')
+            $order = Order::with([
+                'rentalBookings',
+                'serviceAppointments',
+            ])
                 ->whereKey($order->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -94,6 +112,10 @@ class OrderController extends Controller
             ]);
 
             $this->syncBookingsFromOrderStatus($order, $validated['status']);
+            $this->syncAppointmentsFromOrderStatus(
+                $order,
+                $validated['status']
+            );
         });
 
         return redirect()
@@ -107,14 +129,14 @@ class OrderController extends Controller
 
         return redirect()
             ->route('orders.index')
-            ->with('success', $result['expired_count'] . ' order QRIS pending berhasil di-expire otomatis.');
+            ->with('success', $result['expired_count'].' order QRIS pending berhasil di-expire otomatis.');
     }
 
     public function expireSingle(Order $order, ExpiredOrderService $expiredOrderService)
     {
         $result = $expiredOrderService->expireOrder($order);
 
-        if (!$result) {
+        if (! $result) {
             return redirect()
                 ->route('orders.show', $order)
                 ->with('error', 'Order ini belum bisa di-expire. Pastikan order masih pending, pembayaran QRIS masih pending, dan expired_at sudah lewat.');
@@ -122,7 +144,7 @@ class OrderController extends Controller
 
         return redirect()
             ->route('orders.show', $order)
-            ->with('success', 'Order ' . $result['order_code'] . ' berhasil di-expire dan booking terkait sudah dibatalkan.');
+            ->with('success', 'Order '.$result['order_code'].' berhasil di-expire dan booking terkait sudah dibatalkan.');
     }
 
     private function syncBookingsFromOrderStatus(Order $order, string $orderStatus): void
@@ -133,10 +155,11 @@ class OrderController extends Controller
             'in_progress' => 'picked_up',
             'completed' => 'done',
             'cancelled' => 'cancelled',
+            'expired' => 'cancelled',
             default => null,
         };
 
-        if (!$bookingStatus) {
+        if (! $bookingStatus) {
             return;
         }
 
@@ -151,6 +174,35 @@ class OrderController extends Controller
 
             $booking->update([
                 'booking_status' => $bookingStatus,
+            ]);
+        }
+    }
+
+    private function syncAppointmentsFromOrderStatus(
+        Order $order,
+        string $orderStatus
+    ): void {
+        $appointmentStatus = match ($orderStatus) {
+            'pending' => 'pending',
+            'confirmed', 'booked' => 'confirmed',
+            'in_progress' => 'in_progress',
+            'completed' => 'completed',
+            'cancelled', 'expired' => 'cancelled',
+            default => null,
+        };
+
+        if (! $appointmentStatus) {
+            return;
+        }
+
+        foreach ($order->serviceAppointments as $appointment) {
+            if ($appointment->appointment_status === 'completed'
+                && $appointmentStatus !== 'cancelled') {
+                continue;
+            }
+
+            $appointment->update([
+                'appointment_status' => $appointmentStatus,
             ]);
         }
     }

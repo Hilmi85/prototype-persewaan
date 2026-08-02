@@ -39,7 +39,7 @@
                     </a>
 
                     <a href="{{ route('catalog') }}" class="btn btn-cream rounded-pill px-4 py-3">
-                        <i class="fa fa-shirt me-2"></i>Baju Adat
+                        <i class="fa fa-shirt me-2"></i>Pakaian
                     </a>
                 </div>
             </div>
@@ -124,7 +124,7 @@
                                 <div class="col-md-6">
                                     <label class="form-label fw-semibold">Urutkan</label>
                                     <select name="sort" class="form-select rounded-pill">
-                                        <option value="">Nama A-Z</option>
+                                        <option value="">Terbaru</option>
                                         <option value="price_low" {{ request('sort') === 'price_low' ? 'selected' : '' }}>Harga termurah</option>
                                         <option value="price_high" {{ request('sort') === 'price_high' ? 'selected' : '' }}>Harga termahal</option>
                                         <option value="name_asc" {{ request('sort') === 'name_asc' ? 'selected' : '' }}>Nama A-Z</option>
@@ -221,12 +221,24 @@
                                 </p>
 
                                 <div class="bg-cream-soft border-cream rounded-brand p-3 mt-auto mb-3">
-                                    <small class="text-soft d-block mb-1">Harga layanan</small>
-                                    <div class="price-text">{{ $formatPrice($item->price) }}</div>
+                                    <small class="text-soft d-block mb-1">
+                                        Harga layanan
+                                        {{ strtolower(\App\Support\MakeupServiceOptions::pricingLabel($item->service_pricing_type)) }}
+                                    </small>
+                                    <div class="price-text">
+                                        {{ $formatPrice($item->price) }}
+                                        <span class="fs-6">
+                                            {{ \App\Support\MakeupServiceOptions::pricingSuffix($item->service_pricing_type) }}
+                                        </span>
+                                    </div>
+                                    <small class="text-soft d-block mt-2">
+                                        {{ $item->service_duration_minutes ?: 90 }} menit ·
+                                        kapasitas {{ $item->service_slot_capacity ?: 1 }} orang
+                                    </small>
                                 </div>
 
                                 <a href="{{ route('catalog.show', $item->id) }}" class="btn btn-brand rounded-pill w-100">
-                                    <i class="fa fa-calendar-check me-2"></i>Pilih Tanggal & Pesan
+                                    <i class="fa fa-calendar-check me-2"></i>Pilih Jadwal Rias
                                 </a>
                             </div>
                         </div>

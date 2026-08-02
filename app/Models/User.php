@@ -14,7 +14,6 @@ class User extends Authenticatable
     protected $fillable = [
         'username',
         'password',
-        'name',
         'fullname',
         'email',
         'phone',
@@ -46,5 +45,10 @@ class User extends Authenticatable
     public function contactSettings()
     {
         return $this->hasMany(ContactSetting::class, 'admin_user_id');
+    }
+
+    public function recommendationHistories()
+    {
+        return $this->hasMany(RecommendationHistory::class);
     }
 }

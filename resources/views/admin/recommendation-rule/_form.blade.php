@@ -21,20 +21,20 @@
         $isEdit ? $rule->bundle_id : ''
     );
 
-    $selectedJenisAcara = (string) old(
+    $selectedJenisAcara = (string) (\App\Support\RentalOptions::canonicalJenisAcara(old(
         'jenis_acara',
         $isEdit ? $rule->jenis_acara : ''
-    );
+    ), true) ?? '');
 
-    $selectedKategoriAdat = (string) old(
+    $selectedKategoriAdat = (string) (\App\Support\RentalOptions::canonicalKategoriAdat(old(
         'kategori_adat',
         $isEdit ? $rule->kategori_adat : ''
-    );
+    ), true) ?? '');
 
-    $selectedGender = (string) old(
+    $selectedGender = (string) (\App\Support\RentalOptions::canonicalGender(old(
         'gender',
         $isEdit ? $rule->gender : ''
-    );
+    ), true) ?? '');
 
     $defaultButuhRias = '';
 
@@ -51,10 +51,10 @@
         $defaultButuhRias
     );
 
-    $selectedBudget = (string) old(
+    $selectedBudget = (string) (\App\Support\RentalOptions::canonicalBudget(old(
         'budget',
         $isEdit ? $rule->budget : ''
-    );
+    ), true) ?? '');
 
     $selectedStatus = (string) old(
         'is_active',
@@ -71,41 +71,44 @@
     );
 
     /*
-     * Pilihan jenis acara.
-     *
-     * Nilai lama/current ditambahkan agar data lama tetap
-     * muncul walaupun belum tersedia dalam formOptions().
+     * Nilai lama/current tetap ditambahkan untuk kebutuhan edit,
+     * sedangkan seluruh opsi baru berasal dari kontrak RentalOptions.
      */
-    $jenisAcaraList = collect(
-        $jenisAcaraOptions ?? [
-            'Pernikahan',
-            'Lamaran',
-            'Wisuda',
-            'Photoshoot',
-            'Acara Adat',
-        ]
-    )
+    $jenisAcaraList = collect($jenisAcaraOptions ?? [])
         ->push($selectedJenisAcara)
         ->filter()
         ->unique()
         ->values();
 
-    /*
-     * Pilihan kategori adat.
-     */
-    $kategoriAdatList = collect(
-        $kategoriAdatOptions ?? [
-            'Jawa',
-            'Sunda',
-            'Bali',
-            'Minang',
-            'Modern',
-        ]
-    )
+    $kategoriAdatList = collect($kategoriAdatOptions ?? [])
         ->push($selectedKategoriAdat)
         ->filter()
         ->unique()
         ->values();
+
+    $kategoriAdatRelevantEventList = collect(
+        $kategoriAdatRelevantEvents ?? []
+    )
+        ->filter()
+        ->unique()
+        ->values();
+
+    $genderRelevantEventList = collect($genderRelevantEvents ?? [])
+        ->filter()
+        ->unique()
+        ->values();
+
+    $butuhRiasRelevantEventList = collect($butuhRiasRelevantEvents ?? [])
+        ->filter()
+        ->unique()
+        ->values();
+
+    $kategoriAdatIsRelevant = $kategoriAdatRelevantEventList
+        ->contains($selectedJenisAcara);
+    $genderIsRelevant = $genderRelevantEventList
+        ->contains($selectedJenisAcara);
+    $butuhRiasIsRelevant = $butuhRiasRelevantEventList
+        ->contains($selectedJenisAcara);
 @endphp
 
 <div class="row">
@@ -290,7 +293,7 @@
     {{-- JENIS ACARA --}}
     <div class="col-md-6 mb-3">
         <label
-            for="jenis_acara"
+            for="rule_jenis_acara"
             class="form-label"
         >
             Jenis Acara
@@ -298,7 +301,7 @@
 
         <select
             name="jenis_acara"
-            id="jenis_acara"
+            id="rule_jenis_acara"
             class="form-select @error('jenis_acara') is-invalid @enderror"
         >
             <option value="">
@@ -329,9 +332,12 @@
     </div>
 
     {{-- KATEGORI ADAT --}}
-    <div class="col-md-6 mb-3">
+    <div
+        id="ruleKategoriAdatGroup"
+        class="col-md-6 mb-3 {{ $kategoriAdatIsRelevant ? '' : 'd-none' }}"
+    >
         <label
-            for="kategori_adat"
+            for="rule_kategori_adat"
             class="form-label"
         >
             Kategori Adat
@@ -339,8 +345,9 @@
 
         <select
             name="kategori_adat"
-            id="kategori_adat"
+            id="rule_kategori_adat"
             class="form-select @error('kategori_adat') is-invalid @enderror"
+            {{ $kategoriAdatIsRelevant ? '' : 'disabled' }}
         >
             <option value="">
                 Semua kategori adat
@@ -366,13 +373,18 @@
 
         <small class="text-muted">
             Kosong berarti rule berlaku untuk semua kategori adat.
+            Field hanya dipakai untuk
+            {{ $kategoriAdatRelevantEventList->implode(', ') }}.
         </small>
     </div>
 
     {{-- GENDER --}}
-    <div class="col-md-4 mb-3">
+    <div
+        id="ruleGenderGroup"
+        class="col-md-4 mb-3 {{ $genderIsRelevant ? '' : 'd-none' }}"
+    >
         <label
-            for="gender"
+            for="rule_gender"
             class="form-label"
         >
             Gender
@@ -380,8 +392,9 @@
 
         <select
             name="gender"
-            id="gender"
+            id="rule_gender"
             class="form-select @error('gender') is-invalid @enderror"
+            {{ $genderIsRelevant ? '' : 'disabled' }}
         >
             <option
                 value=""
@@ -390,26 +403,11 @@
                 Semua gender
             </option>
 
-            <option
-                value="Laki-laki"
-                {{ $selectedGender === 'Laki-laki' ? 'selected' : '' }}
-            >
-                Laki-laki
-            </option>
-
-            <option
-                value="Perempuan"
-                {{ $selectedGender === 'Perempuan' ? 'selected' : '' }}
-            >
-                Perempuan
-            </option>
-
-            <option
-                value="Unisex"
-                {{ $selectedGender === 'Unisex' ? 'selected' : '' }}
-            >
-                Unisex
-            </option>
+            @foreach($genderOptions as $option)
+                <option value="{{ $option }}" {{ $selectedGender === $option ? 'selected' : '' }}>
+                    {{ $option }}
+                </option>
+            @endforeach
         </select>
 
         @error('gender')
@@ -419,14 +417,18 @@
         @enderror
 
         <small class="text-muted">
-            Kosong berarti berlaku untuk semua gender.
+            Gender dipakai pada rule
+            {{ $genderRelevantEventList->implode(', ') }}.
         </small>
     </div>
 
     {{-- KEBUTUHAN RIAS --}}
-    <div class="col-md-4 mb-3">
+    <div
+        id="ruleButuhRiasGroup"
+        class="col-md-4 mb-3 {{ $butuhRiasIsRelevant ? '' : 'd-none' }}"
+    >
         <label
-            for="butuh_rias"
+            for="rule_butuh_rias"
             class="form-label"
         >
             Kebutuhan Rias
@@ -434,8 +436,9 @@
 
         <select
             name="butuh_rias"
-            id="butuh_rias"
+            id="rule_butuh_rias"
             class="form-select @error('butuh_rias') is-invalid @enderror"
+            {{ $butuhRiasIsRelevant ? '' : 'disabled' }}
         >
             <option
                 value=""
@@ -466,7 +469,8 @@
         @enderror
 
         <small class="text-muted">
-            Kosong berarti berlaku untuk kebutuhan rias apa pun.
+            Kebutuhan rias dipakai pada rule
+            {{ $butuhRiasRelevantEventList->implode(', ') }}.
         </small>
     </div>
 
@@ -491,26 +495,11 @@
                 Semua kategori budget
             </option>
 
-            <option
-                value="Rendah"
-                {{ $selectedBudget === 'Rendah' ? 'selected' : '' }}
-            >
-                Rendah
-            </option>
-
-            <option
-                value="Sedang"
-                {{ $selectedBudget === 'Sedang' ? 'selected' : '' }}
-            >
-                Sedang
-            </option>
-
-            <option
-                value="Tinggi"
-                {{ $selectedBudget === 'Tinggi' ? 'selected' : '' }}
-            >
-                Tinggi
-            </option>
+            @foreach($budgetOptions as $option)
+                <option value="{{ $option }}" {{ $selectedBudget === $option ? 'selected' : '' }}>
+                    {{ $option }}
+                </option>
+            @endforeach
         </select>
 
         @error('budget')
@@ -635,6 +624,67 @@
         @enderror
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const jenisAcara = document.getElementById('rule_jenis_acara');
+    const kategoriAdat = document.getElementById('rule_kategori_adat');
+    const kategoriAdatGroup = document.getElementById(
+        'ruleKategoriAdatGroup'
+    );
+    const gender = document.getElementById('rule_gender');
+    const genderGroup = document.getElementById('ruleGenderGroup');
+    const butuhRias = document.getElementById('rule_butuh_rias');
+    const butuhRiasGroup = document.getElementById(
+        'ruleButuhRiasGroup'
+    );
+    const kategoriAdatRelevantEvents = @json(
+        $kategoriAdatRelevantEventList->all()
+    );
+    const genderRelevantEvents = @json(
+        $genderRelevantEventList->all()
+    );
+    const butuhRiasRelevantEvents = @json(
+        $butuhRiasRelevantEventList->all()
+    );
+
+    function syncRuleFields() {
+        if (!jenisAcara || !kategoriAdat || !gender || !butuhRias) {
+            return;
+        }
+
+        const adatRelevant = kategoriAdatRelevantEvents.includes(
+            jenisAcara.value
+        );
+        const genderRelevant = genderRelevantEvents.includes(
+            jenisAcara.value
+        );
+        const riasRelevant = butuhRiasRelevantEvents.includes(
+            jenisAcara.value
+        );
+
+        kategoriAdatGroup?.classList.toggle('d-none', !adatRelevant);
+        kategoriAdat.disabled = !adatRelevant;
+        genderGroup?.classList.toggle('d-none', !genderRelevant);
+        gender.disabled = !genderRelevant;
+        butuhRiasGroup?.classList.toggle('d-none', !riasRelevant);
+        butuhRias.disabled = !riasRelevant;
+
+        if (!adatRelevant) {
+            kategoriAdat.value = '';
+        }
+        if (!genderRelevant) {
+            gender.value = '';
+        }
+        if (!riasRelevant) {
+            butuhRias.value = '';
+        }
+    }
+
+    jenisAcara?.addEventListener('change', syncRuleFields);
+    syncRuleFields();
+});
+</script>
 
 <div class="d-flex flex-column flex-sm-row gap-2">
     <button

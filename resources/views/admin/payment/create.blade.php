@@ -61,13 +61,13 @@
             <label class="form-label">Metode <span class="text-danger">*</span></label>
             <select name="method" class="form-select" required>
                 <option value="tunai" {{ old('method', 'tunai') == 'tunai' ? 'selected' : '' }}>Tunai / Cash</option>
-                <option value="qris" {{ old('method') == 'qris' ? 'selected' : '' }}>QRIS Midtrans</option>
             </select>
         </div>
 
         <div class="col-md-4 mb-3">
             <label class="form-label">Jumlah <span class="text-danger">*</span></label>
-            <input type="number" name="amount" id="amount" class="form-control" min="0" value="{{ old('amount') }}" required>
+            <input type="number" name="amount" id="amount" class="form-control" min="0" value="{{ old('amount') }}" readonly>
+            <small class="text-muted">Diambil otomatis dari total order.</small>
         </div>
 
         <div class="col-md-4 mb-3">
@@ -87,11 +87,6 @@
             <small class="text-muted">Boleh dikosongkan. Jika status paid, sistem akan mengisi otomatis.</small>
         </div>
 
-        <div class="col-md-6 mb-3">
-            <label class="form-label">Expired At</label>
-            <input type="datetime-local" name="expired_at" class="form-control" value="{{ old('expired_at') }}">
-        </div>
-
         <div class="col-md-12 mb-3">
             <label class="form-label">Proof URL</label>
             <input type="text" name="proof_url" class="form-control" value="{{ old('proof_url') }}" placeholder="Opsional">
@@ -100,7 +95,7 @@
 
     <div class="alert alert-light border">
         <strong>Catatan:</strong>
-        Untuk QRIS, biasanya data payment dibuat otomatis saat customer checkout. Form ini lebih sering dipakai admin untuk verifikasi pembayaran cash atau koreksi data.
+        Payment QRIS dibuat otomatis saat checkout dan hanya dapat berubah melalui webhook Midtrans yang tervalidasi.
     </div>
 
     <div class="d-flex gap-2">
@@ -125,9 +120,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
-        if (!amountInput.value) {
-            amountInput.value = option.dataset.total || 0;
-        }
+        amountInput.value = option.dataset.total || 0;
     }
 
     orderSelect.addEventListener('change', function () {

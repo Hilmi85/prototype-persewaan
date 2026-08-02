@@ -132,55 +132,65 @@
         </div>
     </div>
 
-    <div class="card border mb-4">
-        <div class="card-body">
-            <form action="{{ route('rental-bookings.index') }}" method="GET">
-                <div class="row g-3 align-items-end">
-                    <div class="col-md-4">
-                        <label class="form-label">Cari</label>
-                        <input type="text"
-                            name="search"
-                            class="form-control"
-                            value="{{ request('search') }}"
-                            placeholder="Kode booking / order / customer / HP">
-                    </div>
-
-                    <div class="col-md-3">
-                        <label class="form-label">Status Booking</label>
-                        <select name="booking_status" class="form-select">
-                            <option value="">Semua</option>
-                            <option value="pending" {{ request('booking_status') == 'pending' ? 'selected' : '' }}>Pending</option>
-                            <option value="scheduled" {{ request('booking_status') == 'scheduled' ? 'selected' : '' }}>Scheduled</option>
-                            <option value="rescheduled" {{ request('booking_status') == 'rescheduled' ? 'selected' : '' }}>Rescheduled</option>
-                            <option value="picked_up" {{ request('booking_status') == 'picked_up' ? 'selected' : '' }}>Barang Diambil</option>
-                            <option value="done" {{ request('booking_status') == 'done' ? 'selected' : '' }}>Done</option>
-                            <option value="returned" {{ request('booking_status') == 'returned' ? 'selected' : '' }}>Returned</option>
-                            <option value="cancelled" {{ request('booking_status') == 'cancelled' ? 'selected' : '' }}>Cancelled</option>
-                            <option value="late" {{ request('booking_status') == 'late' ? 'selected' : '' }}>Terlambat</option>
-                        </select>
-                    </div>
-
-                    <div class="col-md-3">
-                        <label class="form-label">Periode Sewa</label>
-                        <div class="input-group">
-                            <input type="date" name="date_from" class="form-control" value="{{ request('date_from') }}">
-                            <input type="date" name="date_to" class="form-control" value="{{ request('date_to') }}">
-                        </div>
-                    </div>
-
-                    <div class="col-md-2 d-flex gap-2">
-                        <button type="submit" class="btn btn-primary w-100">
-                            <i class="bi bi-search me-1"></i>Filter
-                        </button>
-
-                        <a href="{{ route('rental-bookings.index') }}" class="btn btn-light">
-                            Reset
-                        </a>
-                    </div>
-                </div>
-            </form>
+    <x-admin.table-controls
+        :action="route('rental-bookings.index')"
+        :paginator="$bookings"
+        :show-search="false"
+        filter-id="rental-bookings-filters"
+        per-page-id="rental-bookings-per-page"
+    >
+        <div class="admin-table-filter-field admin-table-filter-search">
+            <label for="rental-bookings-search" class="form-label">Pencarian</label>
+            <div class="input-group">
+                <span class="input-group-text" aria-hidden="true">
+                    <i class="bi bi-search"></i>
+                </span>
+                <input
+                    type="search"
+                    id="rental-bookings-search"
+                    name="search"
+                    class="form-control"
+                    value="{{ request('search') }}"
+                    placeholder="Kode booking, order, customer, atau HP"
+                >
+            </div>
         </div>
-    </div>
+
+        <div class="admin-table-filter-field">
+            <label for="rental-bookings-status" class="form-label">Status Booking</label>
+            <select id="rental-bookings-status" name="booking_status" class="form-select">
+                <option value="">Semua status</option>
+                <option value="pending" @selected(request('booking_status') === 'pending')>Pending</option>
+                <option value="scheduled" @selected(request('booking_status') === 'scheduled')>Scheduled</option>
+                <option value="rescheduled" @selected(request('booking_status') === 'rescheduled')>Rescheduled</option>
+                <option value="picked_up" @selected(request('booking_status') === 'picked_up')>Barang Diambil</option>
+                <option value="done" @selected(request('booking_status') === 'done')>Done</option>
+                <option value="returned" @selected(request('booking_status') === 'returned')>Returned</option>
+                <option value="cancelled" @selected(request('booking_status') === 'cancelled')>Cancelled</option>
+                <option value="late" @selected(request('booking_status') === 'late')>Terlambat</option>
+            </select>
+        </div>
+
+        <div class="admin-table-filter-field admin-table-filter-date-range">
+            <label class="form-label">Periode Sewa</label>
+            <div class="input-group">
+                <input
+                    type="date"
+                    name="date_from"
+                    class="form-control"
+                    value="{{ request('date_from') }}"
+                    aria-label="Periode sewa mulai"
+                >
+                <input
+                    type="date"
+                    name="date_to"
+                    class="form-control"
+                    value="{{ request('date_to') }}"
+                    aria-label="Periode sewa selesai"
+                >
+            </div>
+        </div>
+    </x-admin.table-controls>
 
     <div class="card">
         <div class="card-header">
@@ -423,21 +433,16 @@
                                 </td>
                             </tr>
                         @empty
-                            <tr>
-                                <td colspan="9" class="text-center text-muted py-4">
-                                    Belum ada data booking.
-                                </td>
-                            </tr>
+                            <x-admin.table-empty
+                                colspan="9"
+                                message="Belum ada data booking."
+                            />
                         @endforelse
                     </tbody>
                 </table>
             </div>
 
-            @if($bookings->hasPages())
-                <div class="mt-3">
-                    {{ $bookings->links() }}
-                </div>
-            @endif
+            <x-admin.table-pagination :paginator="$bookings" />
 
             @foreach($bookings as $booking)
                 @php

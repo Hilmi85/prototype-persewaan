@@ -116,14 +116,9 @@
         ?? false
     );
 
-    /**
-     * Paket custom tidak langsung diposisikan sebagai
-     * checkout otomatis karena memerlukan verifikasi admin.
-     */
     $canCheckout =
         $displayBundle
-        && $bundleIsAvailable
-        && !$isCustomFallback;
+        && $bundleIsAvailable;
 
     if ($isRuleResult) {
         $matchLabel =
@@ -513,6 +508,11 @@
 
             <div class="col-lg-8">
                 @if($displayBundle)
+                    <div class="alert alert-info border-0 rounded-brand shadow-brand mb-4 qs-reveal">
+                        <strong>Alasan rekomendasi:</strong>
+                        {{ $reason ?? 'Paket dipilih berdasarkan kebutuhan yang Anda isi.' }}
+                    </div>
+
                     @if($isCustomFallback)
                         <div class="alert alert-warning border-0 rounded-brand shadow-brand mb-4 qs-reveal">
                             <div class="d-flex gap-3">
@@ -526,8 +526,9 @@
                                     <div class="small mt-1">
                                         Paket custom muncul karena tidak ada
                                         rule utama yang lebih spesifik.
-                                        Silakan lihat rincian paket dan lakukan
-                                        konfirmasi akhir kepada admin Quin Salon.
+                                        Anda tetap dapat melanjutkan checkout
+                                        manual untuk mengirim detail kebutuhan;
+                                        harga final dikonfirmasi admin.
                                     </div>
                                 </div>
                             </div>
@@ -736,26 +737,8 @@
                                                 )
                                                 ->values();
 
-                                            $itemType = $item
-                                                ? strtolower(
-                                                    trim(
-                                                        (string) (
-                                                            $item->item_type
-                                                            ?? ''
-                                                        )
-                                                    )
-                                                )
-                                                : '';
-
-                                            $isMakeupService = in_array(
-                                                $itemType,
-                                                [
-                                                    'jasa_rias',
-                                                    'jasa rias',
-                                                    'service',
-                                                    'jasa',
-                                                ],
-                                                true
+                                            $isMakeupService = \App\Support\ItemOptions::isService(
+                                                $item?->item_type
                                             );
 
                                             $itemImage = (

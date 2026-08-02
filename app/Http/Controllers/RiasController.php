@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Item;
+use App\Support\ItemOptions;
 use Illuminate\Http\Request;
 
 class RiasController extends Controller
@@ -11,7 +12,7 @@ class RiasController extends Controller
     {
         $query = Item::with(['category', 'itemVariants'])
             ->where('is_active', true)
-            ->where('item_type', 'jasa_rias')
+            ->whereIn('item_type', ItemOptions::serviceDatabaseValues())
             ->when($request->filled('keyword'), function ($query) use ($request) {
                 $keyword = trim($request->keyword);
 
@@ -25,7 +26,9 @@ class RiasController extends Controller
             'price_low' => $query->orderBy('price'),
             'price_high' => $query->orderByDesc('price'),
             'name_asc' => $query->orderBy('name'),
-            default => $query->orderBy('name'),
+            default => $query
+                ->orderByDesc('created_at')
+                ->orderByDesc('id'),
         };
 
         $items = $query

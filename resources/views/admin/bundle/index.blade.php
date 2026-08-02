@@ -4,7 +4,7 @@
 
 @section('content')
 @php
-    $bundleList = collect($bundles ?? []);
+    $bundleList = $bundles ?? collect();
 @endphp
 
 <div class="page-heading">
@@ -92,13 +92,78 @@
                         </p>
                     </div>
 
-                    <span class="badge bg-light text-dark border">
-                        {{ $bundleList->count() }} data
-                    </span>
                 </div>
             </div>
 
             <div class="card-body">
+                <x-admin.table-controls
+                    :action="route('bundles.index')"
+                    :paginator="$bundleList"
+                    search-placeholder="Kode, nama, atau deskripsi bundle"
+                    search-id="bundles-search"
+                    per-page-id="bundles-per-page"
+                    filter-id="bundles-filters"
+                >
+                    <div class="admin-table-filter-field">
+                        <label for="bundles-category" class="form-label">
+                            Kategori
+                        </label>
+                        <select
+                            id="bundles-category"
+                            name="package_category"
+                            class="form-select"
+                        >
+                            <option value="">Semua kategori</option>
+                            @foreach($packageCategoryOptions as $option)
+                                <option
+                                    value="{{ $option }}"
+                                    @selected(request('package_category') === $option)
+                                >
+                                    {{ $option }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="admin-table-filter-field">
+                        <label for="bundles-type" class="form-label">
+                            Jenis
+                        </label>
+                        <select
+                            id="bundles-type"
+                            name="is_custom"
+                            class="form-select"
+                        >
+                            <option value="">Semua jenis</option>
+                            <option value="0" @selected(request('is_custom') === '0')>
+                                Paket biasa
+                            </option>
+                            <option value="1" @selected(request('is_custom') === '1')>
+                                Paket custom
+                            </option>
+                        </select>
+                    </div>
+
+                    <div class="admin-table-filter-field">
+                        <label for="bundles-status" class="form-label">
+                            Status
+                        </label>
+                        <select
+                            id="bundles-status"
+                            name="is_active"
+                            class="form-select"
+                        >
+                            <option value="">Semua status</option>
+                            <option value="1" @selected(request('is_active') === '1')>
+                                Aktif
+                            </option>
+                            <option value="0" @selected(request('is_active') === '0')>
+                                Nonaktif
+                            </option>
+                        </select>
+                    </div>
+                </x-admin.table-controls>
+
                 <div class="table-responsive">
                     <table class="table table-striped table-hover align-middle mb-0">
                         <thead>
@@ -174,7 +239,7 @@
 
                                 <tr>
                                     <td>
-                                        {{ $index + 1 }}
+                                        {{ $bundleList->firstItem() + $index }}
                                     </td>
 
                                     <td>
@@ -236,6 +301,10 @@
                                             ',',
                                             '.'
                                         ) }}
+                                        <small class="text-muted d-block">
+                                            Deposit Rp{{ number_format((float) $bundle->deposit, 0, ',', '.') }}
+                                            · {{ $bundle->rental_duration_days }} hari
+                                        </small>
                                     </td>
 
                                     <td>
@@ -339,18 +408,16 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr>
-                                    <td
-                                        colspan="8"
-                                        class="text-center text-muted py-4"
-                                    >
-                                        Belum ada data bundle.
-                                    </td>
-                                </tr>
+                                <x-admin.table-empty
+                                    colspan="8"
+                                    message="Belum ada data bundle."
+                                />
                             @endforelse
                         </tbody>
                     </table>
                 </div>
+
+                <x-admin.table-pagination :paginator="$bundleList" />
             </div>
         </div>
     </section>

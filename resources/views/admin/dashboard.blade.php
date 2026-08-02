@@ -253,7 +253,7 @@
         <div>
             <h3>Selamat Datang, {{ Auth::user()->fullname }}!</h3>
             <p class="text-muted mb-0">
-                Ringkasan operasional harian sistem persewaan baju adat dan jasa rias Quin Salon.
+                Ringkasan operasional harian sistem persewaan pakaian dan jasa rias Quin Salon.
             </p>
         </div>
 

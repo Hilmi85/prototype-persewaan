@@ -1,11 +1,13 @@
 @extends('customer.layouts.master')
 
-@section('title', 'Katalog Baju Adat - Quin Salon')
+@section('title', 'Katalog Pakaian - Quin Salon')
 
 @section('content')
 @php
     $rawItems = isset($items) ? collect(method_exists($items, 'items') ? $items->items() : $items) : collect();
-    $catalogItems = $rawItems->where('item_type', 'baju_adat')->values();
+    $catalogItems = $rawItems
+        ->filter(fn ($item) => \App\Support\ItemOptions::isClothing($item->item_type))
+        ->values();
     $availableCategories = isset($categories) ? collect($categories) : collect();
 
     $displayTotal = isset($items) && method_exists($items, 'total')
@@ -26,19 +28,20 @@
         <div class="row justify-content-center text-center">
             <div class="col-lg-9 qs-reveal">
                 <span class="badge badge-glass rounded-pill px-4 py-2 mb-3">
-                    <i class="fa fa-shirt me-2"></i>Quin Salon • Katalog Baju Adat
+                    <i class="fa fa-shirt me-2"></i>Quin Salon • Katalog Pakaian
                 </span>
 
                 <h1 class="display-4 text-white fw-bold mb-3">
-                    Temukan Baju Adat yang Paling Cocok
+                    Temukan Pakaian yang Paling Cocok
                 </h1>
 
                 <p class="text-white-soft mx-auto mb-4 max-w-760 lh-comfy">
-                    Cari berdasarkan nama, kategori, adat, gender, dan urutan harga. Setiap item bisa dilihat detailnya untuk mengecek varian dan ketersediaan tanggal sewa.
+                    Jelajahi pakaian adat, pakaian karnaval, dan koleksi
+                    lainnya berdasarkan kategori, tema, gender, serta harga.
                 </p>
 
                 <div class="d-flex justify-content-center flex-wrap gap-2">
-                    <a href="#katalog-baju-adat" class="btn btn-brand rounded-pill px-4 py-3">
+                    <a href="#katalog-pakaian" class="btn btn-brand rounded-pill px-4 py-3">
                         <i class="fa fa-arrow-down me-2"></i>Lihat Koleksi
                     </a>
 
@@ -55,7 +58,7 @@
     </div>
 </section>
 
-<section id="katalog-baju-adat" class="container-fluid py-5 section-cream">
+<section id="katalog-pakaian" class="container-fluid py-5 section-cream">
     <div class="container">
         <div class="row g-4 align-items-stretch mb-4">
             <div class="col-lg-4">
@@ -71,7 +74,9 @@
                             </h3>
 
                             <p class="text-soft lh-comfy mb-4">
-                                Gunakan pencarian dan filter agar pelanggan tidak perlu scroll terlalu jauh saat memilih baju adat.
+                                Gunakan pencarian dan filter untuk menemukan
+                                pakaian adat, pakaian karnaval, atau kategori
+                                koleksi lainnya.
                             </p>
                         </div>
 
@@ -105,7 +110,7 @@
                             <div class="row g-3">
                                 <div class="col-12">
                                     <label for="catalogKeyword" class="form-label fw-bold text-brand-dark">
-                                        Cari baju adat
+                                        Cari pakaian
                                     </label>
                                     <div class="input-group input-group-lg">
                                         <span class="input-group-text bg-white border-cream">
@@ -116,7 +121,7 @@
                                                name="keyword"
                                                value="{{ request('keyword') }}"
                                                class="form-control"
-                                               placeholder="Contoh: kebaya, jawa, bali, adat...">
+                                               placeholder="Contoh: kebaya, karnaval, Jawa, anak-anak...">
                                     </div>
                                 </div>
 
@@ -133,12 +138,12 @@
                                 </div>
 
                                 <div class="col-md-6 col-xl-3">
-                                    <label class="form-label fw-semibold">Adat</label>
+                                    <label class="form-label fw-semibold">Tema / Adat</label>
                                     <input type="text"
                                            name="adat_category"
                                            value="{{ request('adat_category') }}"
                                            class="form-control rounded-pill"
-                                           placeholder="Contoh: Jawa">
+                                           placeholder="Contoh: Jawa atau Karnaval Nusantara">
                                 </div>
 
                                 <div class="col-md-6 col-xl-3">
@@ -147,7 +152,7 @@
                                         <option value="">Semua</option>
                                         <option value="Laki-laki" {{ request('gender') === 'Laki-laki' ? 'selected' : '' }}>Laki-laki</option>
                                         <option value="Perempuan" {{ request('gender') === 'Perempuan' ? 'selected' : '' }}>Perempuan</option>
-                                        <option value="Unisex" {{ request('gender') === 'Unisex' ? 'selected' : '' }}>Unisex</option>
+                                        <option value="Tidak Ditentukan" {{ request('gender') === 'Tidak Ditentukan' ? 'selected' : '' }}>Tidak Ditentukan</option>
                                     </select>
                                 </div>
 
@@ -206,7 +211,7 @@
         <div class="row g-4 align-items-end mb-4 qs-reveal">
             <div class="col-lg-8">
                 <span class="section-eyebrow d-inline-block mb-2">
-                    Katalog Baju Adat
+                    Katalog Pakaian
                 </span>
 
                 <h2 class="section-title fw-bold mb-2">
@@ -245,7 +250,7 @@
                         <div class="card catalog-card border-0 rounded-brand h-100 overflow-hidden qs-hover-lift">
                             <div class="ratio ratio-4x3 bg-cream-soft qs-hover-zoom">
                                 <img src="{{ $safeImage($item->img) }}"
-                                     class="w-100 h-100 object-fit-cover"
+                                     class="w-100 h-100 object-fit-cover qs-catalog-product-photo"
                                      alt="{{ $item->name }}"
                                      onerror="this.onerror=null;this.src='{{ asset('img_item_upload/default.jpg') }}';">
                             </div>
@@ -253,7 +258,7 @@
                             <div class="card-body p-4 d-flex flex-column">
                                 <div class="d-flex flex-wrap gap-2 mb-3">
                                     <span class="catalog-chip">
-                                        <i class="fa fa-tag me-1"></i>{{ $item->category->cat_name ?? 'Baju Adat' }}
+                                        <i class="fa fa-tag me-1"></i>{{ $item->category->cat_name ?? 'Pakaian' }}
                                     </span>
 
                                     @if($item->adat_category)
@@ -285,7 +290,10 @@
                                     <div class="d-flex justify-content-between align-items-end gap-3">
                                         <div>
                                             <small class="text-soft d-block mb-1">Harga mulai</small>
-                                            <div class="price-text">{{ $formatPrice($finalPrice) }}</div>
+                                            <div class="price-text">
+                                                {{ $formatPrice($finalPrice) }}
+                                                <small>/3 hari</small>
+                                            </div>
                                         </div>
                                         <div class="text-end">
                                             <small class="text-soft d-block mb-1">Gender</small>

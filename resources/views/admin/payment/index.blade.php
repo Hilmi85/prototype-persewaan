@@ -37,61 +37,71 @@
         Pembayaran cash dapat diverifikasi manual oleh admin. Pembayaran QRIS diperbarui otomatis melalui notifikasi Midtrans jika webhook sudah aktif.
     </div>
 
-    <div class="card border mb-4">
-        <div class="card-body">
-            <form action="{{ route('payments.index') }}" method="GET">
-                <div class="row g-3 align-items-end">
-                    <div class="col-md-4">
-                        <label class="form-label">Cari</label>
-                        <input type="text"
-                            name="search"
-                            class="form-control"
-                            value="{{ request('search') }}"
-                            placeholder="Kode payment / order / customer / ref">
-                    </div>
-
-                    <div class="col-md-2">
-                        <label class="form-label">Metode</label>
-                        <select name="method" class="form-select">
-                            <option value="">Semua</option>
-                            <option value="tunai" {{ request('method') == 'tunai' ? 'selected' : '' }}>Tunai</option>
-                            <option value="qris" {{ request('method') == 'qris' ? 'selected' : '' }}>QRIS</option>
-                        </select>
-                    </div>
-
-                    <div class="col-md-2">
-                        <label class="form-label">Status</label>
-                        <select name="payment_status" class="form-select">
-                            <option value="">Semua</option>
-                            <option value="pending" {{ request('payment_status') == 'pending' ? 'selected' : '' }}>Pending</option>
-                            <option value="paid" {{ request('payment_status') == 'paid' ? 'selected' : '' }}>Paid</option>
-                            <option value="failed" {{ request('payment_status') == 'failed' ? 'selected' : '' }}>Failed</option>
-                            <option value="expired" {{ request('payment_status') == 'expired' ? 'selected' : '' }}>Expired</option>
-                            <option value="refunded" {{ request('payment_status') == 'refunded' ? 'selected' : '' }}>Refunded</option>
-                        </select>
-                    </div>
-
-                    <div class="col-md-4">
-                        <label class="form-label">Tanggal Payment</label>
-                        <div class="input-group">
-                            <input type="date" name="date_from" class="form-control" value="{{ request('date_from') }}">
-                            <input type="date" name="date_to" class="form-control" value="{{ request('date_to') }}">
-                        </div>
-                    </div>
-
-                    <div class="col-md-12 d-flex gap-2">
-                        <button type="submit" class="btn btn-primary">
-                            <i class="bi bi-search me-1"></i>Filter
-                        </button>
-
-                        <a href="{{ route('payments.index') }}" class="btn btn-light">
-                            Reset
-                        </a>
-                    </div>
-                </div>
-            </form>
+    <x-admin.table-controls
+        :action="route('payments.index')"
+        :paginator="$payments"
+        :show-search="false"
+        filter-id="payments-filters"
+        per-page-id="payments-per-page"
+    >
+        <div class="admin-table-filter-field admin-table-filter-search">
+            <label for="payments-search" class="form-label">Pencarian</label>
+            <div class="input-group">
+                <span class="input-group-text" aria-hidden="true">
+                    <i class="bi bi-search"></i>
+                </span>
+                <input
+                    type="search"
+                    id="payments-search"
+                    name="search"
+                    class="form-control"
+                    value="{{ request('search') }}"
+                    placeholder="Kode payment, order, customer, atau referensi"
+                >
+            </div>
         </div>
-    </div>
+
+        <div class="admin-table-filter-field">
+            <label for="payments-method" class="form-label">Metode</label>
+            <select id="payments-method" name="method" class="form-select">
+                <option value="">Semua metode</option>
+                <option value="tunai" @selected(request('method') === 'tunai')>Tunai</option>
+                <option value="qris" @selected(request('method') === 'qris')>QRIS</option>
+            </select>
+        </div>
+
+        <div class="admin-table-filter-field">
+            <label for="payments-status" class="form-label">Status</label>
+            <select id="payments-status" name="payment_status" class="form-select">
+                <option value="">Semua status</option>
+                <option value="pending" @selected(request('payment_status') === 'pending')>Pending</option>
+                <option value="paid" @selected(request('payment_status') === 'paid')>Paid</option>
+                <option value="failed" @selected(request('payment_status') === 'failed')>Failed</option>
+                <option value="expired" @selected(request('payment_status') === 'expired')>Expired</option>
+                <option value="refunded" @selected(request('payment_status') === 'refunded')>Refunded</option>
+            </select>
+        </div>
+
+        <div class="admin-table-filter-field admin-table-filter-date-range">
+            <label class="form-label">Tanggal Payment</label>
+            <div class="input-group">
+                <input
+                    type="date"
+                    name="date_from"
+                    class="form-control"
+                    value="{{ request('date_from') }}"
+                    aria-label="Tanggal payment mulai"
+                >
+                <input
+                    type="date"
+                    name="date_to"
+                    class="form-control"
+                    value="{{ request('date_to') }}"
+                    aria-label="Tanggal payment selesai"
+                >
+            </div>
+        </div>
+    </x-admin.table-controls>
 
     <div class="table-responsive">
         <table class="table table-striped table-hover align-middle mb-0">
@@ -183,21 +193,16 @@
                         </td>
                     </tr>
                 @empty
-                    <tr>
-                        <td colspan="10" class="text-center text-muted py-4">
-                            Belum ada data pembayaran.
-                        </td>
-                    </tr>
+                    <x-admin.table-empty
+                        colspan="10"
+                        message="Belum ada data pembayaran."
+                    />
                 @endforelse
             </tbody>
         </table>
     </div>
 
-    @if($payments->hasPages())
-        <div class="mt-3">
-            {{ $payments->links() }}
-        </div>
-    @endif
+    <x-admin.table-pagination :paginator="$payments" />
     
 </div>
 </div>

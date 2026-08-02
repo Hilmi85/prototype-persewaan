@@ -154,7 +154,7 @@
                 <li class="sidebar-title">Akun</li>
 
                 <li class="sidebar-item">
-                    <form method="POST" action="{{ route('logout') }}">
+                    <form method="POST" action="{{ route('admin.logout') }}">
                         @csrf
                         <button type="submit" class="sidebar-link border-0 bg-transparent w-100 text-start">
                             <i class="bi bi-box-arrow-right"></i>

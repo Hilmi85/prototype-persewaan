@@ -1,191 +1,152 @@
-<div class="container-fluid fixed-top px-0 brand-navbar">
-    <div class="container px-3 px-md-0">
-        <nav class="navbar navbar-expand-xl py-2 py-md-3">
-            <a href="{{ route('home') }}" class="navbar-brand brand-logo d-flex flex-column justify-content-center text-decoration-none me-2">
-                <h2 class="brand-title mb-0 fw-bold">Quin Salon</h2>
-                <small class="brand-subtitle">Baju Adat & Jasa Rias</small>
+@php
+    $cartCount = collect(session('cart', []))->sum('quantity');
+
+    $isCatalogMenuActive =
+        request()->routeIs('catalog') ||
+        request()->routeIs('catalog.show') ||
+        request()->routeIs('accessories.index') ||
+        request()->routeIs('rias.index');
+
+    $isRecommendationActive = request()->routeIs('recommendation.*');
+    $isOrderTrackingActive = request()->routeIs('order.track.*');
+    $isCartActive = request()->routeIs('cart.*') || request()->routeIs('checkout.*');
+@endphp
+
+<header class="container-fluid fixed-top px-0 brand-navbar">
+    <div class="container">
+        <nav class="navbar navbar-expand-xl" aria-label="Navigasi utama">
+            <a href="{{ route('home') }}" class="navbar-brand brand-logo d-flex align-items-center gap-3 text-decoration-none">
+                <span class="brand-monogram" aria-hidden="true">Q</span>
+                <span class="brand-wordmark">
+                    <strong class="brand-title d-block">Quin Salon</strong>
+                    <small class="brand-subtitle d-block">Rent · Style · Celebrate</small>
+                </span>
             </a>
 
-            @php
-                $cartCount = collect(session('cart', []))->sum('quantity');
-
-                $isCatalogMenuActive =
-                    request()->routeIs('catalog') ||
-                    request()->routeIs('catalog.show') ||
-                    request()->routeIs('accessories.index') ||
-                    request()->routeIs('rias.index');
-            @endphp
-
             <div class="d-flex align-items-center gap-2 d-xl-none ms-auto">
-                <a href="{{ route('cart.index') }}" class="btn btn-icon-soft position-relative d-flex align-items-center justify-content-center rounded-circle">
-                    <i class="fa fa-cart-shopping"></i>
-
+                <a
+                    href="{{ route('cart.index') }}"
+                    class="btn btn-icon-soft qs-nav-icon position-relative rounded-circle {{ $isCartActive ? 'active is-current' : '' }}"
+                    aria-label="Keranjang, {{ $cartCount }} item"
+                    @if($isCartActive) aria-current="page" @endif
+                >
+                    <i class="fa fa-bag-shopping" aria-hidden="true"></i>
                     @if($cartCount > 0)
-                        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger badge-notification">
+                        <span class="position-absolute badge rounded-pill bg-danger badge-notification">
                             {{ $cartCount }}
                         </span>
                     @endif
                 </a>
 
-                <button class="navbar-toggler btn-icon-soft border-0 shadow-none d-flex align-items-center justify-content-center rounded-circle"
-                        type="button"
-                        data-bs-toggle="collapse"
-                        data-bs-target="#navbarCollapse"
-                        aria-controls="navbarCollapse"
-                        aria-expanded="false"
-                        aria-label="Toggle navigation">
-                    <span class="fa fa-bars"></span>
+                <button
+                    class="navbar-toggler btn-icon-soft border-0 shadow-none rounded-circle"
+                    type="button"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#navbarCollapse"
+                    aria-controls="navbarCollapse"
+                    aria-expanded="false"
+                    aria-label="Buka navigasi"
+                >
+                    <span class="fa fa-bars" aria-hidden="true"></span>
                 </button>
             </div>
 
-            <div class="collapse navbar-collapse mt-3 mt-xl-0" id="navbarCollapse">
-                {{-- Mobile --}}
-                <div class="d-xl-none p-3 p-md-4 rounded-4 mobile-menu-card">
-                    <div class="navbar-nav text-start mobile-nav-stack">
-                        <a href="{{ route('home') }}"
-                           class="nav-item nav-link nav-brand-link fw-semibold px-3 py-2 rounded-pill {{ request()->routeIs('home') ? 'active' : '' }}">
-                            Beranda
-                        </a>
-
-                        <div class="nav-item dropdown">
-                            <a href="#"
-                            class="nav-link nav-brand-link fw-semibold px-3 py-2 rounded-pill dropdown-toggle {{ $isCatalogMenuActive ? 'active' : '' }}"
-                            id="mobileCatalogDropdown"
-                            role="button"
-                            data-bs-toggle="dropdown"
-                            aria-expanded="false">
-                                Katalog
-                            </a>
-
-                            <ul class="dropdown-menu bg-white border-0 shadow-sm rounded-3 mt-2 p-2" aria-labelledby="mobileCatalogDropdown">
-                                <li>
-                                    <a href="{{ route('catalog') }}"
-                                    class="dropdown-item text-dark rounded-3 py-2 {{ request()->routeIs('catalog') || request()->routeIs('catalog.show') ? 'bg-light fw-bold border-start border-4 border-warning' : '' }}">
-                                        <i class="fa fa-shirt me-2 text-dark"></i>
-                                        Katalog Baju Adat
-                                    </a>
-                                </li>
-
-                                <li>
-                                    <a href="{{ route('accessories.index') }}"
-                                    class="dropdown-item text-dark rounded-3 py-2 {{ request()->routeIs('accessories.index') ? 'bg-light fw-bold border-start border-4 border-warning' : '' }}">
-                                        <i class="fa fa-crown me-2 text-dark"></i>
-                                        Aksesoris
-                                    </a>
-                                </li>
-
-                                <li>
-                                    <a href="{{ route('rias.index') }}"
-                                    class="dropdown-item text-dark rounded-3 py-2 {{ request()->routeIs('rias.index') ? 'bg-light fw-bold border-start border-4 border-warning' : '' }}">
-                                        <i class="fa fa-wand-magic-sparkles me-2 text-dark"></i>
-                                        Jasa Rias
-                                    </a>
-                                </li>
-                            </ul>
-                        </div>
-
-                        <a href="{{ route('recommendation.index') }}"
-                           class="nav-item nav-link nav-brand-link fw-semibold px-3 py-2 rounded-pill {{ request()->routeIs('recommendation.index') || request()->routeIs('recommendation.process') ? 'active' : '' }}">
-                            Rekomendasi Paket
-                        </a>
-
-                        <a  href="{{ route('order.track.index') }}"
-                            class="nav-item nav-link nav-brand-link fw-semibold px-3 py-2 rounded-pill {{ request()->routeIs('order.track.index') || request()->routeIs('order.track.check') ? 'active' : '' }}">
-                            Cek Pesanan
-                        </a>
-
-                        <a href="#footer"
-                           class="nav-item nav-link nav-brand-link fw-semibold px-3 py-2 rounded-pill">
-                            Kontak
-                        </a>
-
-                        <div class="pt-3 mt-2 mobile-menu-divider">
-                            <a href="{{ route('cart.index') }}" class="btn btn-brand w-100 rounded-pill py-2">
-                                <i class="fa fa-cart-shopping me-2"></i>Lihat Keranjang
-
-                                @if($cartCount > 0)
-                                    <span class="badge rounded-pill bg-light text-dark ms-2">
-                                        {{ $cartCount }}
-                                    </span>
-                                @endif
-                            </a>
-                        </div>
-                    </div>
-                </div>
-
-                {{-- DESKTOP NAVBAR --}}
-                <div class="d-none d-xl-flex navbar-nav mx-auto align-items-center gap-2 gap-xxl-3">
-                    <a href="{{ route('home') }}"
-                       class="nav-item nav-link nav-brand-link fw-semibold px-3 py-2 rounded-pill {{ request()->routeIs('home') ? 'active' : '' }}">
+            <div class="collapse navbar-collapse" id="navbarCollapse">
+                <div class="navbar-nav mx-xl-auto align-items-xl-center">
+                    <a
+                        href="{{ route('home') }}"
+                        class="nav-item nav-link nav-brand-link {{ request()->routeIs('home') ? 'active is-current' : '' }}"
+                        @if(request()->routeIs('home')) aria-current="page" @endif
+                    >
                         Beranda
                     </a>
 
                     <div class="nav-item dropdown">
-                        <a href="{{ route('catalog') }}"
-                        class="nav-link nav-brand-link fw-semibold px-3 py-2 rounded-pill dropdown-toggle {{ $isCatalogMenuActive ? 'active' : '' }}"
-                        id="desktopCatalogDropdown"
-                        role="button"
-                        data-bs-toggle="dropdown"
-                        aria-expanded="false">
+                        <a
+                            href="{{ route('catalog') }}"
+                            class="nav-link nav-brand-link dropdown-toggle {{ $isCatalogMenuActive ? 'active is-current' : '' }}"
+                            id="catalogDropdown"
+                            role="button"
+                            data-bs-toggle="dropdown"
+                            aria-expanded="false"
+                        >
                             Katalog
                         </a>
 
-                        <ul class="dropdown-menu bg-white border-0 shadow-sm rounded-3 mt-2 p-2" aria-labelledby="desktopCatalogDropdown">
+                        <ul class="dropdown-menu qs-nav-dropdown" aria-labelledby="catalogDropdown">
                             <li>
-                                <a href="{{ route('catalog') }}"
-                                class="dropdown-item text-dark rounded-3 py-2 {{ request()->routeIs('catalog') || request()->routeIs('catalog.show') ? 'bg-light fw-bold border-start border-4 border-warning' : '' }}">
-                                    <i class="fa fa-shirt me-2 text-dark"></i>
-                                    Katalog Baju Adat
+                                <a
+                                    href="{{ route('catalog') }}"
+                                    class="dropdown-item {{ request()->routeIs('catalog') || request()->routeIs('catalog.show') ? 'active' : '' }}"
+                                    @if(request()->routeIs('catalog') || request()->routeIs('catalog.show')) aria-current="page" @endif
+                                >
+                                    <span class="qs-dropdown-icon"><i class="fa fa-shirt"></i></span>
+                                    <span><strong>Pakaian</strong><small>Adat, karnaval, dan lainnya</small></span>
                                 </a>
                             </li>
-
                             <li>
-                                <a href="{{ route('accessories.index') }}"
-                                class="dropdown-item text-dark rounded-3 py-2 {{ request()->routeIs('accessories.index') ? 'bg-light fw-bold border-start border-4 border-warning' : '' }}">
-                                    <i class="fa fa-crown me-2 text-dark"></i>
-                                    Aksesoris
+                                <a
+                                    href="{{ route('accessories.index') }}"
+                                    class="dropdown-item {{ request()->routeIs('accessories.index') ? 'active' : '' }}"
+                                    @if(request()->routeIs('accessories.index')) aria-current="page" @endif
+                                >
+                                    <span class="qs-dropdown-icon"><i class="fa fa-crown"></i></span>
+                                    <span><strong>Aksesoris</strong><small>Pelengkap penampilan</small></span>
                                 </a>
                             </li>
-
                             <li>
-                                <a href="{{ route('rias.index') }}"
-                                class="dropdown-item text-dark rounded-3 py-2 {{ request()->routeIs('rias.index') ? 'bg-light fw-bold border-start border-4 border-warning' : '' }}">
-                                    <i class="fa fa-wand-magic-sparkles me-2 text-dark"></i>
-                                    Jasa Rias
+                                <a
+                                    href="{{ route('rias.index') }}"
+                                    class="dropdown-item {{ request()->routeIs('rias.index') ? 'active' : '' }}"
+                                    @if(request()->routeIs('rias.index')) aria-current="page" @endif
+                                >
+                                    <span class="qs-dropdown-icon"><i class="fa fa-wand-magic-sparkles"></i></span>
+                                    <span><strong>Jasa rias</strong><small>Layanan untuk berbagai acara</small></span>
                                 </a>
                             </li>
                         </ul>
                     </div>
 
-                    <a href="{{ route('recommendation.index') }}"
-                       class="nav-item nav-link nav-brand-link fw-semibold px-3 py-2 rounded-pill {{ request()->routeIs('recommendation.index') || request()->routeIs('recommendation.process') ? 'active' : '' }}">
-                        Rekomendasi Paket
+                    <a
+                        href="{{ route('recommendation.index') }}"
+                        class="nav-item nav-link nav-brand-link {{ $isRecommendationActive ? 'active is-current' : '' }}"
+                        @if($isRecommendationActive) aria-current="page" @endif
+                    >
+                        Rekomendasi
                     </a>
 
-                    <a href="{{ route('order.track.index') }}"
-                        class="nav-item nav-link nav-brand-link fw-semibold px-3 py-2 rounded-pill {{ request()->routeIs('order.track.index') || request()->routeIs('order.track.check') ? 'active' : '' }}">
+                    <a
+                        href="{{ route('order.track.index') }}"
+                        class="nav-item nav-link nav-brand-link {{ $isOrderTrackingActive ? 'active is-current' : '' }}"
+                        @if($isOrderTrackingActive) aria-current="page" @endif
+                    >
                         Cek Pesanan
                     </a>
 
-                    <a href="#footer"
-                       class="nav-item nav-link nav-brand-link fw-semibold px-3 py-2 rounded-pill">
-                        Kontak
-                    </a>
+                    <a href="#footer" class="nav-item nav-link nav-brand-link">Kontak</a>
                 </div>
 
-                <div class="d-none d-xl-flex align-items-center ms-xl-3">
-                    <a href="{{ route('cart.index') }}"
-                       class="btn btn-cart-pill position-relative d-flex align-items-center justify-content-center rounded-pill px-4 py-2">
-                        <i class="fa fa-cart-shopping"></i>
-
+                <div class="qs-nav-actions d-xl-flex align-items-center gap-2">
+                    <a
+                        href="{{ route('cart.index') }}"
+                        class="btn btn-icon-soft qs-desktop-cart position-relative rounded-circle d-none d-xl-inline-flex {{ $isCartActive ? 'active is-current' : '' }}"
+                        aria-label="Keranjang, {{ $cartCount }} item"
+                        @if($isCartActive) aria-current="page" @endif
+                    >
+                        <i class="fa fa-bag-shopping" aria-hidden="true"></i>
                         @if($cartCount > 0)
-                            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger badge-notification">
+                            <span class="position-absolute badge rounded-pill bg-danger badge-notification">
                                 {{ $cartCount }}
                             </span>
                         @endif
+                    </a>
+
+                    <a href="{{ route('recommendation.index') }}" class="btn btn-brand qs-nav-cta rounded-pill {{ $isRecommendationActive ? 'is-current' : '' }}">
+                        Cari Paket
+                        <i class="fa fa-arrow-right ms-2" aria-hidden="true"></i>
                     </a>
                 </div>
             </div>
         </nav>
     </div>
-</div>
+</header>

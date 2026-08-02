@@ -2,11 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\MidtransSnapService;
-use App\Services\RentalAvailabilityService;
+use App\Exceptions\PaymentGatewayException;
+use App\Http\Requests\CheckoutRequest;
 use App\Models\Bundle;
 use App\Models\ContactSetting;
-use App\Services\RentalTermsService;
 use App\Models\Item;
 use App\Models\ItemVariant;
 use App\Models\Order;
@@ -16,403 +15,556 @@ use App\Models\OrderItemVariant;
 use App\Models\Payment;
 use App\Models\RentalBooking;
 use App\Models\Role;
+use App\Models\ServiceAppointment;
 use App\Models\User;
+use App\Services\MakeupServiceAvailabilityService;
+use App\Services\MidtransSnapService;
+use App\Services\MidtransStatusService;
+use App\Services\RentalAvailabilityService;
+use App\Services\RentalPricingService;
+use App\Services\RentalTermsService;
+use App\Support\ItemOptions;
+use App\Support\MakeupServiceOptions;
+use App\Support\RentalOptions;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class CheckoutController extends Controller
 {
+    public function __construct(
+        private readonly RentalAvailabilityService $availabilityService,
+        private readonly RentalPricingService $pricingService,
+        private readonly MidtransStatusService $midtransStatusService,
+        private readonly MakeupServiceAvailabilityService $serviceAvailability
+    ) {}
+
     public function showBundleCheckout(Bundle $bundle)
     {
-        abort_if(!$bundle->is_active, 404);
+        abort_if(! $bundle->is_active || $bundle->trashed(), 404);
+        $this->loadBundle($bundle);
 
-        $bundle->load([
-            'bundleItems.item.category',
-            'bundleItems.item.itemVariants' => fn ($query) => $query
-                ->where('is_active', true)
-                ->orderBy('size')
-                ->orderBy('color'),
-        ]);
+        $recommendationInput = session('recommendation_input', []);
+        $checkoutToken = $this->checkoutToken('bundle.'.$bundle->id);
+        $quote = null;
 
-        $contact = ContactSetting::where('is_active', true)->first();
-
-        return view('customer.checkout-bundle', compact('bundle', 'contact'));
-    }
-
-    public function storeBundleCheckout(Request $request, Bundle $bundle)
-    {
-        abort_if(!$bundle->is_active, 404);
-
-        $bundle->load([
-            'bundleItems.item.category',
-            'bundleItems.item.itemVariants' => fn ($query) => $query
-                ->where('is_active', true)
-                ->orderBy('size')
-                ->orderBy('color'),
-        ]);
-
-        if ($bundle->bundleItems->isEmpty()) {
-            return back()
-                ->withInput()
-                ->with('error', 'Isi paket belum diatur oleh admin.');
+        if (! empty($recommendationInput['tanggal_mulai_sewa'])
+            && ! empty($recommendationInput['tanggal_selesai_sewa'])) {
+            $quote = $this->pricingService->bundleQuote(
+                $bundle,
+                (int) ($recommendationInput['jumlah'] ?? 1),
+                $recommendationInput['tanggal_mulai_sewa'],
+                $recommendationInput['tanggal_selesai_sewa']
+            );
         }
 
-        $validated = $this->validateCheckout($request);
-        $selectedVariants = $request->input('bundle_variants', []);
+        return view('customer.checkout-bundle', array_merge(
+            compact('bundle', 'recommendationInput', 'checkoutToken', 'quote'),
+            [
+                'contact' => ContactSetting::where('is_active', true)
+                    ->orderByDesc('created_at')
+                    ->orderByDesc('id')
+                    ->first(),
+                'formOptions' => $this->formOptions(),
+            ]
+        ));
+    }
 
-        DB::beginTransaction();
+    public function storeBundleCheckout(CheckoutRequest $request, Bundle $bundle)
+    {
+        abort_if(! $bundle->is_active || $bundle->trashed(), 404);
+        $this->assertCheckoutToken($request->validated('checkout_token'), 'bundle.'.$bundle->id);
+
+        if ($existing = Order::where('checkout_token', $request->validated('checkout_token'))->first()) {
+            return redirect()->route('checkout.success', $existing->order_code);
+        }
+
+        $this->loadBundle($bundle);
+        if ($bundle->bundleItems->isEmpty()) {
+            return back()->withInput()->with('error', 'Isi paket belum diatur oleh admin.');
+        }
+
+        $validated = $request->validated();
+        $reference = (string) Str::uuid();
 
         try {
-            $bundleComponents = $this->prepareBundleComponents(
-                $bundle,
-                $selectedVariants,
-                $validated['rental_start'],
-                $validated['rental_end']
-            );
+            $order = DB::transaction(function () use ($bundle, $validated): Order {
+                $lockedBundle = Bundle::query()
+                    ->whereKey($bundle->id)
+                    ->where('is_active', true)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                $this->loadBundle($lockedBundle);
 
-            $user = $this->findOrCreateCustomer($validated);
-            $total = (int) round($bundle->price);
+                $quantity = (int) $validated['quantity'];
+                $hasRentalComponents = $lockedBundle->bundleItems->contains(
+                    fn ($bundleItem) => $bundleItem->item
+                        && ! $this->isService($bundleItem->item->item_type)
+                );
+                $quoteStart = $hasRentalComponents
+                    ? $validated['rental_start']
+                    : $validated['service_date'];
+                $quoteEnd = $hasRentalComponents
+                    ? $validated['rental_end']
+                    : $validated['service_date'];
+                $components = $this->prepareBundleComponents(
+                    $lockedBundle,
+                    $validated['bundle_variants'] ?? [],
+                    $quoteStart,
+                    $quoteEnd,
+                    $quantity,
+                    $validated
+                );
+                $quote = $this->pricingService->bundleQuote(
+                    $lockedBundle,
+                    $quantity,
+                    $quoteStart,
+                    $quoteEnd
+                );
 
-            $order = Order::create([
-                'order_code' => $this->generateOrderCode(),
-                'user_id' => $user->id,
-                'jenis_acara' => $validated['jenis_acara'] ?? $bundle->jenis_acara,
-                'kategori_adat' => $validated['kategori_adat'] ?? $bundle->kategori_adat,
-                'gender' => $validated['gender'] ?? $bundle->gender,
-                'butuh_rias' => (bool) $validated['butuh_rias'],
-                'budget' => $validated['budget'] ?? $bundle->budget_category,
-                'subtotal' => $total,
-                'tax' => 0,
-                'grand_total' => $total,
-                'status' => 'pending',
-                'payment_method' => $validated['payment_method'],
-                'note' => $validated['notes'] ?? null,
-                'terms_accepted_at' => now(),
-                'terms_snapshot' => app(RentalTermsService::class)->snapshot(),
-            ]);
+                if ($validated['payment_method'] === 'qris' && $quote['grand_total'] <= 0) {
+                    throw ValidationException::withMessages([
+                        'payment_method' => 'Paket Custom harus dikonfirmasi admin sebelum pembayaran QRIS.',
+                    ]);
+                }
 
-            OrderBundle::create([
-                'order_id' => $order->id,
-                'bundle_id' => $bundle->id,
-                'quantity' => 1,
-                'price' => $total,
-                'total_price' => $total,
-            ]);
-
-            foreach ($bundleComponents as $component) {
-                $orderItem = OrderItem::create([
-                    'order_id' => $order->id,
-                    'item_id' => $component['item']->id,
-                    'quantity' => $component['quantity'],
-                    'price' => 0,
-                    'tax' => 0,
-                    'total_price' => 0,
+                $user = $this->findOrCreateCustomer($validated);
+                $order = $this->createOrder($user, $validated, $quote, [
+                    'recommended_bundle_id' => $lockedBundle->id,
+                    'recommendation_history_id' => session('recommendation_history_id'),
+                    'jenis_acara' => $validated['jenis_acara'] ?: $lockedBundle->jenis_acara,
+                    'kategori_adat' => $validated['kategori_adat'] ?: $lockedBundle->kategori_adat,
+                    'gender' => $validated['gender'] ?: $lockedBundle->gender,
                 ]);
 
-                if ($component['variant']) {
-                    OrderItemVariant::create([
-                        'order_item_id' => $orderItem->id,
-                        'item_variant_id' => $component['variant']->id,
-                        'qty' => $component['quantity'],
-                        'unit_price' => 0,
-                        'subtotal_price' => 0,
+                OrderBundle::create([
+                    'order_id' => $order->id,
+                    'bundle_id' => $lockedBundle->id,
+                    'quantity' => $quantity,
+                    'price' => $quote['unit_price'],
+                    'total_price' => $quote['subtotal'],
+                ]);
+
+                foreach ($components as $component) {
+                    $orderItem = OrderItem::create([
+                        'order_id' => $order->id,
+                        'item_id' => $component['item']->id,
+                        'quantity' => $component['quantity'],
+                        'price' => 0,
+                        'tax' => 0,
+                        'total_price' => 0,
                     ]);
 
+                    if ($component['variant']) {
+                        OrderItemVariant::create([
+                            'order_item_id' => $orderItem->id,
+                            'item_variant_id' => $component['variant']->id,
+                            'qty' => $component['quantity'],
+                            'unit_price' => 0,
+                            'subtotal_price' => 0,
+                        ]);
+                    }
+
+                    if ($component['is_service']) {
+                        $this->createServiceAppointment(
+                            $order,
+                            $orderItem,
+                            $component,
+                            'bundle'
+                        );
+                    }
                 }
-            }
 
-            $this->createRentalBooking($order, $validated, [
-                'event_type' => $validated['jenis_acara'] ?? $bundle->jenis_acara,
-                'gender' => $validated['gender'] ?? $bundle->gender,
-            ]);
+                $this->createRentalBooking(
+                    $order,
+                    $validated,
+                    $hasRentalComponents,
+                    $components
+                );
+                $this->createPayment(
+                    $order,
+                    $validated['payment_method'],
+                    $this->buildBundleSnapItems($lockedBundle, $quote)
+                );
 
-            $this->createPayment(
-                $order,
-                $validated['payment_method'],
-                $total,
-                $this->buildBundleSnapItems($bundle, $total)
-            );
+                return $order;
+            }, 3);
 
-            DB::commit();
+            session()->forget('checkout_tokens.bundle.'.$bundle->id);
 
             return redirect()
                 ->route('checkout.success', $order->order_code)
                 ->with('success', 'Checkout paket berhasil dibuat.');
-        } catch (ValidationException $e) {
-            DB::rollBack();
+        } catch (ValidationException $exception) {
+            throw $exception;
+        } catch (PaymentGatewayException $exception) {
+            return back()->withInput()->with(
+                'error',
+                $exception->getMessage()
+            );
+        } catch (\Throwable $exception) {
+            Log::error('Checkout bundle gagal.', [
+                'reference' => $reference,
+                'bundle_id' => $bundle->id,
+                'exception' => $exception::class,
+            ]);
 
-            throw $e;
-        } catch (\Throwable $e) {
-            DB::rollBack();
-
-            return back()
-                ->withInput()
-                ->with('error', 'Checkout paket gagal diproses. ' . $e->getMessage());
+            return back()->withInput()->with(
+                'error',
+                'Checkout gagal diproses. Referensi: '.$reference
+            );
         }
     }
 
     public function showCartCheckout()
     {
-        $cart = session()->get('cart', []);
-
-        if (empty($cart)) {
-            return redirect()
-                ->route('cart.index')
-                ->with('error', 'Keranjang masih kosong.');
-        }
-
-        [$cartItems, $subtotal, $cleanCart] = $this->buildCartSummary($cart);
-
-        session()->put('cart', $cleanCart);
-
-        if (empty($cartItems)) {
-            return redirect()
-                ->route('cart.index')
-                ->with('error', 'Tidak ada item valid di keranjang.');
-        }
-
-        $contact = ContactSetting::where('is_active', true)->first();
-
+        $cart = session('cart', []);
         $rentalDates = session('rental_dates');
 
-        if (!$rentalDates) {
-            return redirect()
-                ->route('cart.index')
-                ->with('error', 'Tanggal sewa belum dipilih. Silakan pilih tanggal sewa dari detail produk atau halaman keranjang.');
+        if (! $cart) {
+            return redirect()->route('cart.index')->with('error', 'Keranjang masih kosong.');
+        }
+        [$baseItems, $cleanCart] = $this->buildCartItems($cart);
+        if (! $baseItems) {
+            return redirect()->route('cart.index')->with('error', 'Tidak ada item valid di keranjang.');
         }
 
-        return view('customer.checkout-cart', compact('cartItems', 'subtotal', 'contact', 'rentalDates'));
+        $hasRentalItems = collect($baseItems)->contains(
+            fn (array $cartItem) => ! $cartItem['is_service']
+        );
+        $hasServiceItems = collect($baseItems)->contains(
+            fn (array $cartItem) => $cartItem['is_service']
+        );
+
+        if ($hasRentalItems && ! $rentalDates) {
+            return redirect()->route('cart.index')->with(
+                'error',
+                'Tanggal sewa belum dipilih untuk pakaian atau aksesoris.'
+            );
+        }
+
+        session()->put('cart', $cleanCart);
+        $quote = $this->pricingService->cartQuote(
+            $baseItems,
+            $rentalDates['rental_start'] ?? null,
+            $rentalDates['rental_end'] ?? null
+        );
+        $cartItems = $quote['items'];
+        $subtotal = $quote['subtotal'];
+        $checkoutToken = $this->checkoutToken('cart');
+
+        return view('customer.checkout-cart', array_merge(
+            compact(
+                'cartItems',
+                'subtotal',
+                'rentalDates',
+                'quote',
+                'checkoutToken',
+                'hasRentalItems',
+                'hasServiceItems'
+            ),
+            [
+                'contact' => ContactSetting::where('is_active', true)
+                    ->orderByDesc('created_at')
+                    ->orderByDesc('id')
+                    ->first(),
+                'formOptions' => $this->formOptions(),
+            ]
+        ));
     }
 
-    public function storeCartCheckout(Request $request)
+    public function storeCartCheckout(CheckoutRequest $request)
     {
-        $validated = $this->validateCheckout($request);
-        $cart = session()->get('cart', []);
-
-        if (empty($cart)) {
-            return redirect()
-                ->route('cart.index')
-                ->with('error', 'Keranjang masih kosong.');
+        $this->assertCheckoutToken($request->validated('checkout_token'), 'cart');
+        if ($existing = Order::where('checkout_token', $request->validated('checkout_token'))->first()) {
+            return redirect()->route('checkout.success', $existing->order_code);
         }
 
-        [$cartItems, $subtotal] = $this->buildCartSummary($cart);
-
-        if (empty($cartItems)) {
-            return redirect()
-                ->route('cart.index')
-                ->with('error', 'Tidak ada item valid di keranjang.');
+        $cart = session('cart', []);
+        if (! $cart) {
+            return redirect()->route('cart.index')->with('error', 'Keranjang masih kosong.');
         }
 
-        DB::beginTransaction();
+        [$baseItems] = $this->buildCartItems($cart);
+        $validated = $request->validated();
+        $reference = (string) Str::uuid();
 
         try {
-            $cartItems = $this->validateCartStockBeforeCheckout(
-                $cartItems,
-                $validated['rental_start'],
-                $validated['rental_end']
-            );
-            $user = $this->findOrCreateCustomer($validated);
+            $order = DB::transaction(function () use ($baseItems, $validated): Order {
+                $hasRentalItems = collect($baseItems)->contains(
+                    fn (array $cartItem) => ! $cartItem['is_service']
+                );
+                $lockedItems = $this->validateCartStockBeforeCheckout(
+                    $baseItems,
+                    $validated['rental_start'] ?? null,
+                    $validated['rental_end'] ?? null
+                );
+                $quote = $this->pricingService->cartQuote(
+                    $lockedItems,
+                    $validated['rental_start'] ?? null,
+                    $validated['rental_end'] ?? null
+                );
+                if ($validated['payment_method'] === 'qris'
+                    && $quote['grand_total'] <= 0) {
+                    throw ValidationException::withMessages([
+                        'payment_method' => 'Pesanan dengan total Rp0 harus dikonfirmasi admin dan tidak dapat dibayar melalui QRIS.',
+                    ]);
+                }
+                $user = $this->findOrCreateCustomer($validated);
+                $order = $this->createOrder($user, $validated, $quote);
 
-            $order = Order::create([
-                'order_code' => $this->generateOrderCode(),
-                'user_id' => $user->id,
-                'jenis_acara' => $validated['jenis_acara'] ?? null,
-                'kategori_adat' => $validated['kategori_adat'] ?? null,
-                'gender' => $validated['gender'] ?? null,
-                'butuh_rias' => (bool) $validated['butuh_rias'],
-                'budget' => $validated['budget'] ?? null,
-                'subtotal' => $subtotal,
-                'tax' => 0,
-                'grand_total' => $subtotal,
-                'status' => 'pending',
-                'payment_method' => $validated['payment_method'],
-                'note' => $validated['notes'] ?? null,
-                'terms_accepted_at' => now(),
-                'terms_snapshot' => app(RentalTermsService::class)->snapshot(),
-            ]);
-
-            foreach ($cartItems as $cartItem) {
-                $orderItem = OrderItem::create([
-                    'order_id' => $order->id,
-                    'item_id' => $cartItem['item']->id,
-                    'quantity' => $cartItem['quantity'],
-                    'price' => $cartItem['price'],
-                    'tax' => 0,
-                    'total_price' => $cartItem['total_price'],
-                ]);
-
-                if ($cartItem['variant']) {
-                    OrderItemVariant::create([
-                        'order_item_id' => $orderItem->id,
-                        'item_variant_id' => $cartItem['variant']->id,
-                        'qty' => $cartItem['quantity'],
-                        'unit_price' => $cartItem['price'],
-                        'subtotal_price' => $cartItem['total_price'],
+                foreach ($quote['items'] as $cartItem) {
+                    $orderItem = OrderItem::create([
+                        'order_id' => $order->id,
+                        'item_id' => $cartItem['item']->id,
+                        'quantity' => $cartItem['quantity'],
+                        'price' => $cartItem['price'],
+                        'tax' => 0,
+                        'total_price' => $cartItem['total_price'],
                     ]);
 
+                    if ($cartItem['variant']) {
+                        OrderItemVariant::create([
+                            'order_item_id' => $orderItem->id,
+                            'item_variant_id' => $cartItem['variant']->id,
+                            'qty' => $cartItem['quantity'],
+                            'unit_price' => $cartItem['price'],
+                            'subtotal_price' => $cartItem['total_price'],
+                        ]);
+                    }
+
+                    if ($cartItem['is_service']) {
+                        $this->createServiceAppointment(
+                            $order,
+                            $orderItem,
+                            $cartItem,
+                            'direct'
+                        );
+                    }
                 }
-            }
 
-            $this->createRentalBooking($order, $validated, [
-                'event_type' => $validated['jenis_acara'] ?? null,
-                'gender' => $validated['gender'] ?? null,
-            ]);
+                $this->createRentalBooking(
+                    $order,
+                    $validated,
+                    $hasRentalItems,
+                    $quote['items']
+                );
+                $this->createPayment(
+                    $order,
+                    $validated['payment_method'],
+                    $this->buildCartSnapItems($quote['items'])
+                );
 
-            $this->createPayment(
-                $order,
-                $validated['payment_method'],
-                $subtotal,
-                $this->buildCartSnapItems($cartItems)
-            );
+                return $order;
+            }, 3);
 
-            session()->forget(['cart', 'rental_dates']);
-
-            DB::commit();
+            session()->forget(['cart', 'rental_dates', 'checkout_tokens.cart']);
 
             return redirect()
                 ->route('checkout.success', $order->order_code)
                 ->with('success', 'Checkout keranjang berhasil dibuat.');
-        } catch (ValidationException $e) {
-            DB::rollBack();
+        } catch (ValidationException $exception) {
+            throw $exception;
+        } catch (PaymentGatewayException $exception) {
+            return back()->withInput()->with(
+                'error',
+                $exception->getMessage()
+            );
+        } catch (\Throwable $exception) {
+            Log::error('Checkout keranjang gagal.', [
+                'reference' => $reference,
+                'exception' => $exception::class,
+            ]);
 
-            throw $e;
-        } catch (\Throwable $e) {
-            DB::rollBack();
-
-            return back()
-                ->withInput()
-                ->with('error', 'Checkout keranjang gagal diproses. ' . $e->getMessage());
+            return back()->withInput()->with(
+                'error',
+                'Checkout gagal diproses. Referensi: '.$reference
+            );
         }
     }
 
     public function success(string $orderCode)
     {
-        $order = Order::with([
-            'user',
-            'orderBundles.bundle.bundleItems.item',
-            'orderItems.item.category',
-            'orderItems.orderItemVariants.itemVariant',
-            'payments',
-            'rentalBookings',
-        ])
-            ->where('order_code', $orderCode)
-            ->firstOrFail();
-
+        $order = $this->orderDetails($orderCode);
         $payment = $order->payments->first();
 
-        $midtransSnap = app(MidtransSnapService::class);
-        $snapJsUrl = $midtransSnap->snapJsUrl();
-        $midtransClientKey = config('midtrans.client_key');
-
-        $receiptUrl = $this->signedReceiptUrl($order);
-
-        return view('customer.checkout-success', compact(
-            'order',
-            'payment',
-            'snapJsUrl',
-            'midtransClientKey',
-            'receiptUrl'
-        ));
-    }
-
-    private function validateCheckout(Request $request): array
-    {
-        return $request->validate([
-            'fullname' => 'required|string|max:255',
-            'email' => 'nullable|email|max:255',
-            'phone' => 'required|string|max:20',
-            'address' => 'nullable|string',
-            'jenis_acara' => 'nullable|string|max:255',
-            'kategori_adat' => 'nullable|string|max:255',
-            'gender' => 'nullable|in:Laki-laki,Perempuan,Unisex',
-            'butuh_rias' => 'required|boolean',
-            'budget' => 'nullable|in:Rendah,Sedang,Tinggi',
-            'payment_method' => 'required|in:tunai,qris',
-
-            'event_date' => 'required|date|after_or_equal:today|after_or_equal:rental_start',
-            'rental_start' => 'required|date|after_or_equal:today',
-            'rental_end' => 'required|date|after_or_equal:rental_start|after_or_equal:event_date',
-            'makeup_date' => 'nullable|date|after_or_equal:today|before_or_equal:event_date',
-
-            'agree_terms' => 'accepted',
-            'notes' => 'nullable|string',
-        ], [
-            'fullname.required' => 'Nama lengkap wajib diisi.',
-            'phone.required' => 'Nomor WhatsApp/HP wajib diisi.',
-            'payment_method.required' => 'Metode pembayaran wajib dipilih.',
-
-            'event_date.required' => 'Tanggal acara wajib diisi.',
-            'event_date.after_or_equal' => 'Tanggal acara tidak boleh tanggal yang sudah lewat dan harus berada di dalam rentang sewa.',
-
-            'rental_start.required' => 'Tanggal mulai sewa wajib diisi.',
-            'rental_start.after_or_equal' => 'Tanggal mulai sewa tidak boleh tanggal yang sudah lewat.',
-
-            'rental_end.required' => 'Tanggal selesai sewa wajib diisi.',
-            'rental_end.after_or_equal' => 'Tanggal selesai sewa tidak boleh sebelum tanggal mulai sewa atau sebelum tanggal acara.',
-
-            'makeup_date.after_or_equal' => 'Tanggal rias tidak boleh tanggal yang sudah lewat.',
-            'makeup_date.before_or_equal' => 'Tanggal rias tidak boleh setelah tanggal acara.',
-
-            'agree_terms.accepted' => 'Anda wajib menyetujui aturan sewa sebelum membuat pesanan.',
+        return view('customer.checkout-success', [
+            'order' => $order,
+            'payment' => $payment,
+            'snapJsUrl' => app(MidtransSnapService::class)->snapJsUrl(),
+            'midtransClientKey' => config('midtrans.client_key'),
+            'receiptUrl' => $this->signedReceiptUrl($order),
         ]);
     }
 
-    private function prepareBundleComponents(Bundle $bundle, array $selectedVariants, string $rentalStart, string $rentalEnd): array
+    public function paymentStatus(string $orderCode)
     {
+        $order = Order::with('payments')->where('order_code', $orderCode)->firstOrFail();
+        $payment = $order->payments->first();
+
+        if ($payment
+            && $payment->method === 'qris'
+            && $payment->payment_status === 'pending'
+            && Cache::add(
+                'midtrans-status-sync:'.$payment->id,
+                true,
+                now()->addSeconds((int) config('midtrans.status_sync_seconds', 15))
+            )) {
+            try {
+                $payment = $this->midtransStatusService->synchronize($payment);
+                $order->refresh();
+            } catch (\Throwable $exception) {
+                Log::notice('Sinkronisasi status Midtrans ditunda.', [
+                    'order_code' => $order->order_code,
+                    'exception' => $exception::class,
+                    'gateway_message' => Str::limit($exception->getMessage(), 250),
+                ]);
+            }
+        }
+
+        $paymentStatus = $payment->payment_status ?? 'pending';
+
+        return response()->json([
+            'order_code' => $order->order_code,
+            'order_status' => $order->status,
+            'payment_status' => $paymentStatus,
+            'payment_method' => $payment->method ?? $order->payment_method,
+            'payment_status_label' => match ($paymentStatus) {
+                'paid' => 'Pembayaran Berhasil',
+                'failed' => 'Pembayaran Gagal',
+                'expired' => 'Pembayaran Kedaluwarsa',
+                'refunded' => 'Pembayaran Direfund',
+                default => 'Menunggu Pembayaran',
+            },
+            'payment_status_class' => match ($paymentStatus) {
+                'paid' => 'success',
+                'failed', 'expired' => 'danger',
+                'refunded' => 'info',
+                default => 'warning text-dark',
+            },
+            'is_paid' => $paymentStatus === 'paid',
+            'is_terminal' => in_array($paymentStatus, [
+                'paid',
+                'failed',
+                'expired',
+                'refunded',
+            ], true),
+            'receipt_url' => $this->signedReceiptUrl($order),
+            'checked_at' => now()->format('d-m-Y H:i:s'),
+        ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    }
+
+    public function receipt(Request $request, string $orderCode)
+    {
+        if (! $request->hasValidSignature()) {
+            return redirect()->route('order.track.index')->withErrors([
+                'order_code' => 'Akses struk tidak valid atau sudah kedaluwarsa.',
+            ]);
+        }
+
+        $order = $this->orderDetails($orderCode);
+
+        return view('customer.receipt', [
+            'order' => $order,
+            'payment' => $order->payments->first(),
+            'booking' => $order->rentalBookings->first(),
+        ]);
+    }
+
+    private function createOrder(User $user, array $validated, array $quote, array $overrides = []): Order
+    {
+        return Order::create(array_merge([
+            'order_code' => $this->generateCode('ORD', Order::class, 'order_code'),
+            'checkout_token' => $validated['checkout_token'],
+            'user_id' => $user->id,
+            'recommendation_history_id' => session('recommendation_history_id'),
+            'jenis_acara' => $validated['jenis_acara'],
+            'kategori_adat' => $validated['kategori_adat'],
+            'gender' => $validated['gender'],
+            'butuh_rias' => (bool) $validated['butuh_rias'],
+            'budget' => $validated['budget'],
+            'package_quantity' => (int) $validated['quantity'],
+            'rental_days' => $quote['rental_days'],
+            'subtotal' => $quote['subtotal'],
+            'tax' => $quote['tax'],
+            'deposit_total' => $quote['deposit_total'],
+            'additional_fee' => $quote['additional_fee'],
+            'delivery_fee' => $quote['delivery_fee'],
+            'discount_total' => $quote['discount_total'],
+            'grand_total' => $quote['grand_total'],
+            'status' => 'pending',
+            'payment_method' => $validated['payment_method'],
+            'note' => $validated['notes'],
+            'event_location' => $validated['event_location'],
+            'terms_accepted_at' => now(),
+            'terms_snapshot' => app(RentalTermsService::class)->snapshot(),
+        ], $overrides));
+    }
+
+    private function prepareBundleComponents(
+        Bundle $bundle,
+        array $selectedVariants,
+        string $rentalStart,
+        string $rentalEnd,
+        int $packageQuantity,
+        array $validated
+    ): array {
         $components = [];
 
         foreach ($bundle->bundleItems as $bundleItem) {
             $item = $bundleItem->item;
-
-            if (!$item || !$item->is_active) {
+            if (! $item || ! $item->is_active || $item->trashed()) {
                 throw ValidationException::withMessages([
-                    'bundle_items' => 'Salah satu item pada bundle tidak aktif atau tidak tersedia.',
+                    'bundle_items' => 'Salah satu isi paket sedang tidak aktif.',
                 ]);
             }
 
-            $quantity = max(1, (int) $bundleItem->quantity);
-
-            $availableVariants = $item->itemVariants
-                ->where('is_active', true)
-                ->where('available_stock', '>', 0);
-
+            $quantity = max(1, (int) $bundleItem->quantity) * $packageQuantity;
             $variant = null;
+            $isService = $this->isService($item->item_type);
+            $serviceSchedule = null;
 
-            if ($item->item_type !== 'jasa_rias') {
-                if ($availableVariants->isEmpty()) {
-                    throw ValidationException::withMessages([
-                        'bundle_variants' => 'Item ' . $item->name . ' belum memiliki varian tersedia.',
-                    ]);
-                }
-
+            if (! $isService) {
                 $selectedVariantId = $selectedVariants[$item->id] ?? null;
-
-                if (!$selectedVariantId) {
+                if (! $selectedVariantId) {
                     throw ValidationException::withMessages([
-                        'bundle_variants.' . $item->id => 'Pilih varian untuk item ' . $item->name . '.',
+                        'bundle_variants.'.$item->id => 'Pilih varian untuk '.$item->name.'.',
                     ]);
                 }
 
-                $variant = ItemVariant::where('item_id', $item->id)
+                $variant = ItemVariant::with('item')
+                    ->where('item_id', $item->id)
                     ->where('is_active', true)
                     ->lockForUpdate()
                     ->find($selectedVariantId);
-
-                if (!$variant || (int) $variant->available_stock <= 0) {
+                if (! $variant) {
                     throw ValidationException::withMessages([
-                        'bundle_variants.' . $item->id => 'Varian untuk item ' . $item->name . ' tidak tersedia.',
+                        'bundle_variants.'.$item->id => 'Varian yang dipilih tidak tersedia.',
                     ]);
                 }
-
-                app(RentalAvailabilityService::class)->ensureAvailable(
-                    $variant->loadMissing('item'),
+                $this->availabilityService->ensureAvailable(
+                    $variant,
                     $quantity,
                     $rentalStart,
                     $rentalEnd,
-                    $item->name . ' (' . trim(($variant->size ?? '-') . ($variant->color ? ' / ' . $variant->color : '')) . ')'
+                    $item->name
+                );
+            } else {
+                $item = Item::query()
+                    ->whereKey($item->id)
+                    ->where('is_active', true)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                $serviceSchedule = $this->serviceAvailability->ensureAvailable(
+                    $item,
+                    (int) $validated['service_people_count'],
+                    $validated['service_date'],
+                    $validated['service_time']
                 );
             }
 
@@ -420,311 +572,420 @@ class CheckoutController extends Controller
                 'item' => $item,
                 'variant' => $variant,
                 'quantity' => $quantity,
+                'is_service' => $isService,
+                'service_date' => $isService
+                    ? $validated['service_date']
+                    : null,
+                'service_time' => $isService
+                    ? $validated['service_time']
+                    : null,
+                'service_people_count' => $isService
+                    ? (int) $validated['service_people_count']
+                    : null,
+                'service_location_type' => $isService
+                    ? $validated['service_location_type']
+                    : null,
+                'service_location_address' => $isService
+                    ? ($validated['service_location_address'] ?? null)
+                    : null,
+                'service_notes' => $isService
+                    ? ($validated['notes'] ?? null)
+                    : null,
+                'service_schedule' => $serviceSchedule,
+                'price' => 0,
+                'total_price' => 0,
+                'pricing_type' => $isService
+                    ? MakeupServiceOptions::canonicalPricingType(
+                        $item->service_pricing_type
+                    )
+                    : null,
             ];
         }
 
         return $components;
     }
 
-    private function validateCartStockBeforeCheckout(array $cartItems, string $rentalStart, string $rentalEnd): array
-    {
-        $validatedCartItems = [];
-
-        foreach ($cartItems as $cartItem) {
-            $variant = null;
-
-            if ($cartItem['variant']) {
-                $variant = ItemVariant::with('item')
-                    ->where('item_id', $cartItem['item']->id)
+    private function validateCartStockBeforeCheckout(
+        array $cartItems,
+        ?string $rentalStart,
+        ?string $rentalEnd
+    ): array {
+        foreach ($cartItems as &$cartItem) {
+            if ($cartItem['is_service']) {
+                $service = Item::query()
+                    ->whereKey($cartItem['item']->id)
                     ->where('is_active', true)
                     ->lockForUpdate()
-                    ->find($cartItem['variant']->id);
+                    ->firstOrFail();
+                $cartItem['service_schedule'] = $this->serviceAvailability
+                    ->ensureAvailable(
+                        $service,
+                        (int) $cartItem['service_people_count'],
+                        $cartItem['service_date'],
+                        $cartItem['service_time']
+                    );
+                $cartItem['item'] = $service;
 
-                if (!$variant || (int) $variant->available_stock <= 0) {
-                    throw ValidationException::withMessages([
-                        'cart' => 'Varian ' . $cartItem['item']->name . ' tidak tersedia.',
-                    ]);
-                }
-
-                app(RentalAvailabilityService::class)->ensureAvailable(
-                    $variant,
-                    (int) $cartItem['quantity'],
-                    $rentalStart,
-                    $rentalEnd,
-                    $cartItem['item']->name . ' (' . trim(($variant->size ?? '-') . ($variant->color ? ' / ' . $variant->color : '')) . ')'
-                );
+                continue;
             }
 
-            $cartItem['variant'] = $variant;
-            $validatedCartItems[] = $cartItem;
-        }
+            if (! $cartItem['variant'] || ! $rentalStart || ! $rentalEnd) {
+                continue;
+            }
 
-        return $validatedCartItems;
+            $variant = ItemVariant::with('item')
+                ->where('item_id', $cartItem['item']->id)
+                ->where('is_active', true)
+                ->lockForUpdate()
+                ->find($cartItem['variant']->id);
+            if (! $variant) {
+                throw ValidationException::withMessages([
+                    'cart' => 'Varian '.$cartItem['item']->name.' tidak tersedia.',
+                ]);
+            }
+
+            $this->availabilityService->ensureAvailable(
+                $variant,
+                (int) $cartItem['quantity'],
+                $rentalStart,
+                $rentalEnd,
+                $cartItem['item']->name
+            );
+            $cartItem['variant'] = $variant;
+        }
+        unset($cartItem);
+
+        return $cartItems;
     }
 
-    private function createRentalBooking(Order $order, array $validated, array $defaults = []): RentalBooking
-    {
+    private function createRentalBooking(
+        Order $order,
+        array $validated,
+        bool $hasRentalItems,
+        array $items = []
+    ): RentalBooking {
+        $firstService = collect($items)->first(
+            fn (array $item) => (bool) ($item['is_service'] ?? false)
+        );
+
         return RentalBooking::create([
             'order_id' => $order->id,
-            'booking_code' => $this->generateBookingCode(),
-            'event_type' => $defaults['event_type'] ?? null,
-            'gender' => $defaults['gender'] ?? null,
-            'rental_start' => $validated['rental_start'],
-            'rental_end' => $validated['rental_end'],
+            'booking_code' => $this->generateCode('BOOK', RentalBooking::class, 'booking_code'),
+            'event_type' => $validated['jenis_acara'],
+            'gender' => $validated['gender'],
+            'rental_start' => $hasRentalItems
+                ? ($validated['rental_start'] ?? null)
+                : null,
+            'rental_end' => $hasRentalItems
+                ? ($validated['rental_end'] ?? null)
+                : null,
             'event_date' => $validated['event_date'],
-            'makeup_date' => $validated['makeup_date'] ?? null,
+            'makeup_date' => $firstService['service_date']
+                ?? $validated['service_date']
+                ?? $validated['makeup_date']
+                ?? null,
             'booking_status' => 'pending',
-            'notes' => $validated['notes'] ?? null,
+            'notes' => $validated['notes'],
         ]);
     }
 
-    private function createPayment(Order $order, string $method, float|int $amount, array $itemDetails = []): Payment
-    {
-        $payment = Payment::create([
-            'order_id' => $order->id,
-            'payment_code' => $this->generatePaymentCode(),
-            'method' => $method,
-            'gateway_ref' => $method === 'qris' ? 'midtrans_snap' : 'cash',
-            'transaction_ref' => $method === 'qris' ? $order->order_code : null,
-            'amount' => (int) round($amount),
-            'payment_status' => 'pending',
-            'expired_at' => $method === 'qris' ? now()->addDay() : null,
-        ]);
+    private function createServiceAppointment(
+        Order $order,
+        OrderItem $orderItem,
+        array $serviceItem,
+        string $sourceType
+    ): ServiceAppointment {
+        $item = $serviceItem['item'];
+        $schedule = $serviceItem['service_schedule']
+            ?? $this->serviceAvailability->schedule(
+                $item,
+                $serviceItem['service_date'],
+                $serviceItem['service_time']
+            );
+        $peopleCount = max(
+            1,
+            (int) ($serviceItem['service_people_count']
+                ?? $serviceItem['quantity']
+                ?? 1)
+        );
+        $pricingType = MakeupServiceOptions::canonicalPricingType(
+            $serviceItem['pricing_type']
+                ?? $item->service_pricing_type
+        );
 
-        if ($method === 'qris') {
-            $payment = app(MidtransSnapService::class)
-                ->createQrisTransaction($order->loadMissing('user'), $payment, $itemDetails);
+        return ServiceAppointment::create([
+            'order_id' => $order->id,
+            'order_item_id' => $orderItem->id,
+            'item_id' => $item->id,
+            'appointment_code' => $this->generateCode(
+                'APPT',
+                ServiceAppointment::class,
+                'appointment_code'
+            ),
+            'appointment_date' => $schedule['appointment_date'],
+            'starts_at' => $schedule['starts_at'],
+            'ends_at' => $schedule['ends_at'],
+            'people_count' => $peopleCount,
+            'duration_minutes' => $schedule['duration_minutes'],
+            'pricing_type' => $pricingType,
+            'unit_price' => $sourceType === 'bundle'
+                ? 0
+                : (int) ($serviceItem['price'] ?? $item->price),
+            'subtotal' => $sourceType === 'bundle'
+                ? 0
+                : (int) ($serviceItem['total_price'] ?? 0),
+            'location_type' => MakeupServiceOptions::canonicalLocationType(
+                $serviceItem['service_location_type'] ?? null
+            ),
+            'location_address' => $serviceItem['service_location_address'] ?? null,
+            'source_type' => $sourceType,
+            'appointment_status' => 'pending',
+            'notes' => $serviceItem['service_notes'] ?? null,
+        ]);
+    }
+
+    private function createPayment(Order $order, string $method, array $itemDetails): Payment
+    {
+        $payment = Payment::firstOrCreate(
+            ['idempotency_key' => 'payment:'.$order->id.':'.$method],
+            [
+                'order_id' => $order->id,
+                'payment_code' => $this->generateCode('PAY', Payment::class, 'payment_code'),
+                'method' => $method,
+                'gateway_ref' => $method === 'qris' ? 'midtrans_snap' : 'manual_cash',
+                'transaction_ref' => $method === 'qris' ? $order->order_code : null,
+                'amount' => (int) round((float) $order->grand_total),
+                'payment_status' => 'pending',
+                'expired_at' => $method === 'qris' ? now()->addDay() : null,
+            ]
+        );
+
+        if ($method === 'qris' && ! $payment->snap_token) {
+            $payment = app(MidtransSnapService::class)->createQrisTransaction(
+                $order->loadMissing('user'),
+                $payment,
+                $itemDetails
+            );
         }
 
         return $payment;
     }
 
-    private function buildCartSummary(array $cart): array
+    private function buildCartItems(array $cart): array
     {
-        $cartItems = [];
-        $cleanCart = [];
-        $subtotal = 0;
+        $items = [];
+        $clean = [];
 
-        foreach ($cart as $key => $cartItem) {
-            $item = Item::with('category')
-                ->where('is_active', true)
-                ->find($cartItem['item_id'] ?? null);
-
-            if (!$item) {
+        foreach ($cart as $key => $entry) {
+            $item = Item::with('category')->where('is_active', true)
+                ->find($entry['item_id'] ?? null);
+            if (! $item) {
                 continue;
             }
 
             $variant = null;
-            $quantity = max(1, (int) ($cartItem['quantity'] ?? 1));
-
-            if (!empty($cartItem['item_variant_id'])) {
+            if (! empty($entry['item_variant_id'])) {
                 $variant = ItemVariant::where('item_id', $item->id)
                     ->where('is_active', true)
-                    ->find($cartItem['item_variant_id']);
-
-                if (!$variant || $variant->available_stock <= 0) {
+                    ->find($entry['item_variant_id']);
+                if (! $variant) {
                     continue;
-                }
-
-                if ($quantity > $variant->available_stock) {
-                    $quantity = $variant->available_stock;
                 }
             }
 
-            $price = (int) round($variant?->daily_price ?? $item->price);
-            $totalPrice = $price * $quantity;
+            $quantity = max(1, (int) ($entry['quantity'] ?? 1));
+            $isService = $this->isService($item->item_type);
 
-            $subtotal += $totalPrice;
+            if ($isService
+                && (empty($entry['service_date'])
+                    || empty($entry['service_time']))) {
+                continue;
+            }
 
-            $cleanCart[$key] = [
-                'item_id' => $item->id,
-                'item_variant_id' => $variant?->id,
-                'quantity' => $quantity,
-            ];
-
-            $cartItems[] = [
-                'key' => $key,
+            $serviceFields = $isService
+                ? [
+                    'service_date' => $entry['service_date'],
+                    'service_time' => $entry['service_time'],
+                    'service_people_count' => $quantity,
+                    'service_location_type' => MakeupServiceOptions::canonicalLocationType(
+                        $entry['service_location_type'] ?? null
+                    ),
+                    'service_location_address' => $entry['service_location_address'] ?? null,
+                    'service_notes' => $entry['service_notes'] ?? null,
+                ]
+                : [];
+            $items[] = array_merge([
                 'item' => $item,
-                'variant' => $variant,
+                'variant' => $isService ? null : $variant,
                 'quantity' => $quantity,
-                'price' => $price,
-                'total_price' => $totalPrice,
-                'max_quantity' => $variant?->available_stock,
+                'is_service' => $isService,
+            ], $serviceFields);
+            $clean[$key] = [
+                'item_id' => $item->id,
+                'item_variant_id' => $isService ? null : $variant?->id,
+                'quantity' => $quantity,
             ];
+            if ($isService) {
+                $clean[$key] = array_merge($clean[$key], $serviceFields);
+            }
         }
 
-        return [$cartItems, $subtotal, $cleanCart];
+        return [$items, $clean];
     }
 
     private function findOrCreateCustomer(array $validated): User
     {
-        $customerRoleId = Role::where('role_name', 'customer')->value('id');
-
-        $user = User::query()
-            ->where(function ($query) use ($validated) {
-                $query->where('phone', $validated['phone']);
-
-                if (!empty($validated['email'])) {
-                    $query->orWhere('email', $validated['email']);
-                }
-            })
-            ->first();
-
-        if ($user) {
+        if (Auth::check()) {
+            $user = Auth::user();
             $user->update([
                 'fullname' => $validated['fullname'],
                 'phone' => $validated['phone'],
-                'email' => $validated['email'] ?? $user->email,
-                'address' => $validated['address'] ?? $user->address,
-                'role_id' => $user->role_id ?: $customerRoleId,
+                'address' => $validated['address'] ?: $user->address,
             ]);
 
             return $user;
         }
 
-        return User::create([
+        $customerRoleId = Role::where('role_name', 'customer')->value('id');
+        $user = User::query()->where('phone', $validated['phone'])
+            ->when($validated['email'], fn ($query, $email) => $query->orWhere('email', $email))
+            ->first();
+
+        if (! $user) {
+            $user = new User([
+                'username' => $this->uniqueUsername($validated['fullname']),
+                'password' => bcrypt(Str::random(32)),
+            ]);
+        }
+
+        $user->fill([
             'fullname' => $validated['fullname'],
-            'username' => $this->generateUsername($validated['fullname']),
+            'email' => $validated['email'] ?: $user->email,
             'phone' => $validated['phone'],
-            'email' => $validated['email'] ?? null,
-            'address' => $validated['address'] ?? null,
-            'role_id' => $customerRoleId,
-            'password' => bcrypt(Str::random(16)),
-        ]);
+            'address' => $validated['address'] ?: $user->address,
+            'role_id' => $user->role_id ?: $customerRoleId,
+        ])->save();
+
+        return $user;
     }
 
-    private function buildBundleSnapItems(Bundle $bundle, int $total): array
-{
-    return [[
-        'id' => 'BUNDLE-' . $bundle->id,
-        'price' => $total,
-        'quantity' => 1,
-        'name' => Str::limit($bundle->bundle_name, 45, ''),
-    ]];
-}
+    private function buildBundleSnapItems(Bundle $bundle, array $quote): array
+    {
+        $items = [[
+            'id' => 'BUNDLE-'.$bundle->id,
+            'price' => $quote['unit_price'],
+            'quantity' => $quote['quantity'] * $quote['duration_units'],
+            'name' => Str::limit($bundle->bundle_name, 45, ''),
+        ]];
+        if ($quote['deposit_total'] > 0) {
+            $items[] = [
+                'id' => 'DEPOSIT-'.$bundle->id,
+                'price' => (int) round($bundle->deposit),
+                'quantity' => $quote['quantity'],
+                'name' => Str::limit('Deposit '.$bundle->bundle_name, 45, ''),
+            ];
+        }
+
+        return $items;
+    }
 
     private function buildCartSnapItems(array $cartItems): array
     {
-        return collect($cartItems)
-            ->map(function (array $cartItem) {
-                $variantLabel = $cartItem['variant']
-                    ? ' - ' . trim(($cartItem['variant']->size ?? '') . ' ' . ($cartItem['variant']->color ?? ''))
-                    : '';
+        return collect($cartItems)->map(function (array $cartItem): array {
+            $variantLabel = $cartItem['variant']
+                ? ' - '.trim(($cartItem['variant']->size ?? '').' '.($cartItem['variant']->color ?? ''))
+                : '';
 
-                return [
-                    'id' => (string) $cartItem['item']->id . '-' . ($cartItem['variant']->id ?? 'default'),
-                    'price' => (int) round($cartItem['price']),
-                    'quantity' => (int) $cartItem['quantity'],
-                    'name' => Str::limit($cartItem['item']->name . $variantLabel, 45, ''),
-                ];
-            })
-            ->values()
-            ->all();
+            return [
+                'id' => $cartItem['item']->id.'-'.($cartItem['variant']->id ?? 'default'),
+                'price' => (int) $cartItem['price'],
+                'quantity' => $cartItem['is_service']
+                    ? (int) $cartItem['billable_quantity']
+                    : (int) $cartItem['quantity']
+                        * (int) $cartItem['rental_periods'],
+                'name' => Str::limit($cartItem['item']->name.$variantLabel, 45, ''),
+            ];
+        })->values()->all();
     }
 
-    private function generateOrderCode(): string
+    private function loadBundle(Bundle $bundle): void
+    {
+        $bundle->load([
+            'bundleItems.item.category',
+            'bundleItems.item.itemVariants' => fn ($query) => $query
+                ->where('is_active', true)->orderBy('size')->orderBy('color'),
+        ]);
+    }
+
+    private function formOptions(): array
+    {
+        return [
+            'jenisAcara' => RentalOptions::jenisAcara(),
+            'kategoriAdat' => RentalOptions::kategoriAdat(),
+            'kategoriAdatRelevantEvents' => RentalOptions::kategoriAdatRelevantEvents(),
+            'gender' => RentalOptions::gender(),
+            'genderRelevantEvents' => RentalOptions::genderRelevantEvents(),
+            'butuhRiasRelevantEvents' => RentalOptions::butuhRiasRelevantEvents(),
+            'budget' => RentalOptions::budget(),
+        ];
+    }
+
+    private function checkoutToken(string $scope): string
+    {
+        $key = 'checkout_tokens.'.$scope;
+        if (! session()->has($key)) {
+            session()->put($key, Str::random(64));
+        }
+
+        return session($key);
+    }
+
+    private function assertCheckoutToken(string $token, string $scope): void
+    {
+        if (! hash_equals((string) session('checkout_tokens.'.$scope), $token)) {
+            throw ValidationException::withMessages([
+                'checkout_token' => 'Sesi checkout tidak valid atau sudah digunakan. Muat ulang halaman.',
+            ]);
+        }
+    }
+
+    private function isService(?string $itemType): bool
+    {
+        return ItemOptions::isService($itemType);
+    }
+
+    private function generateCode(string $prefix, string $model, string $column): string
     {
         do {
-            $code = 'ORD-' . now()->format('Ymd') . '-' . strtoupper(Str::random(6));
-        } while (Order::where('order_code', $code)->exists());
+            $code = $prefix.'-'.now()->format('Ymd').'-'.strtoupper(Str::random(8));
+        } while ($model::query()->where($column, $code)->exists());
 
         return $code;
     }
 
-    private function generateBookingCode(): string
+    private function uniqueUsername(string $fullname): string
     {
+        $base = Str::limit(Str::slug($fullname, '_') ?: 'customer', 20, '');
         do {
-            $code = 'BOOK-' . now()->format('Ymd') . '-' . strtoupper(Str::random(6));
-        } while (RentalBooking::where('booking_code', $code)->exists());
-
-        return $code;
-    }
-
-    private function generatePaymentCode(): string
-    {
-        do {
-            $code = 'PAY-' . now()->format('Ymd') . '-' . strtoupper(Str::random(6));
-        } while (Payment::where('payment_code', $code)->exists());
-
-        return $code;
-    }
-
-    private function generateUsername(string $fullname): string
-    {
-        $base = Str::slug($fullname, '_') ?: 'customer';
-
-        do {
-            $username = Str::limit($base, 20, '') . '_' . strtolower(Str::random(5));
+            $username = $base.'_'.strtolower(Str::random(6));
         } while (User::where('username', $username)->exists());
 
         return $username;
     }
 
-    public function paymentStatus(string $orderCode)
+    private function orderDetails(string $orderCode): Order
     {
-        $order = Order::with(['payments'])
-            ->where('order_code', $orderCode)
-            ->firstOrFail();
-
-        $payment = $order->payments->first();
-
-        $paymentStatus = $payment->payment_status ?? 'pending';
-
-        $statusLabel = match($paymentStatus) {
-            'paid' => 'Pembayaran Berhasil',
-            'failed' => 'Pembayaran Gagal',
-            'expired' => 'Pembayaran Kedaluwarsa',
-            'refunded' => 'Pembayaran Direfund',
-            default => 'Menunggu Pembayaran',
-        };
-
-        $statusClass = match($paymentStatus) {
-            'paid' => 'success',
-            'failed', 'expired' => 'danger',
-            'refunded' => 'info',
-            default => 'warning text-dark',
-        };
-
-        return response()
-            ->json([
-                'order_code' => $order->order_code,
-                'order_status' => $order->status,
-                'payment_status' => $paymentStatus,
-                'payment_method' => $payment->method ?? $order->payment_method,
-                'payment_status_label' => $statusLabel,
-                'payment_status_class' => $statusClass,
-                'is_paid' => $paymentStatus === 'paid',
-                'receipt_url' => $this->signedReceiptUrl($order),
-                'checked_at' => now()->format('d-m-Y H:i:s'),
-            ])
-            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
-    }
-
-    public function receipt(Request $request, string $orderCode)
-    {
-        if (!$request->hasValidSignature()) {
-            return redirect()
-                ->route('order.track.index')
-                ->withErrors([
-                    'order_code' => 'Akses struk tidak valid atau sudah kedaluwarsa. Silakan cek pesanan menggunakan kode order dan nomor WhatsApp/HP.',
-                ]);
-        }
-
-        $order = Order::with([
+        return Order::with([
             'user',
+            'recommendedBundle',
+            'recommendationHistory',
             'orderBundles.bundle.bundleItems.item',
             'orderItems.item.category',
             'orderItems.orderItemVariants.itemVariant',
             'payments',
             'rentalBookings',
-        ])
-            ->where('order_code', $orderCode)
-            ->firstOrFail();
-
-        $payment = $order->payments->first();
-        $booking = $order->rentalBookings->first();
-
-        return view('customer.receipt', compact('order', 'payment', 'booking'));
+            'serviceAppointments.item',
+        ])->where('order_code', $orderCode)->firstOrFail();
     }
 
     private function signedReceiptUrl(Order $order): string

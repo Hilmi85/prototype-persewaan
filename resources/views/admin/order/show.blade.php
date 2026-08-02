@@ -24,6 +24,7 @@
         'in_progress' => 'secondary',
         'completed' => 'success',
         'cancelled' => 'danger',
+        'expired' => 'secondary',
         'success' => 'success',
         default => 'dark'
     };
@@ -123,6 +124,21 @@
                             <tr>
                                 <th>Budget</th>
                                 <td>{{ $order->budget ?? '-' }}</td>
+                            </tr>
+
+                            <tr>
+                                <th>Paket Rekomendasi</th>
+                                <td>{{ $order->recommendedBundle->bundle_name ?? '-' }}</td>
+                            </tr>
+
+                            <tr>
+                                <th>Rule Rekomendasi</th>
+                                <td>{{ $order->recommendationHistory->matched_rule ?? '-' }}</td>
+                            </tr>
+
+                            <tr>
+                                <th>Lokasi Acara</th>
+                                <td>{{ $order->event_location ?? '-' }}</td>
                             </tr>
 
                             <tr>
@@ -284,6 +300,9 @@
                                         <option value="cancelled" {{ $order->status == 'cancelled' ? 'selected' : '' }}>
                                             Cancelled - Pesanan dibatalkan
                                         </option>
+                                        <option value="expired" {{ $order->status == 'expired' ? 'selected' : '' }}>
+                                            Expired - Pembayaran kedaluwarsa
+                                        </option>
                                     </select>
                                 </div>
 
@@ -299,6 +318,21 @@
             </div>
 
             <div class="col-lg-4">
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <h4 class="card-title">Rincian Total Snapshot</h4>
+                    </div>
+                    <div class="card-body">
+                        <table class="table table-borderless mb-0">
+                            <tr><th>Subtotal</th><td>Rp{{ number_format($order->subtotal, 0, ',', '.') }}</td></tr>
+                            <tr><th>Deposit</th><td>Rp{{ number_format($order->deposit_total, 0, ',', '.') }}</td></tr>
+                            <tr><th>Biaya Tambahan</th><td>Rp{{ number_format($order->additional_fee, 0, ',', '.') }}</td></tr>
+                            <tr><th>Pengiriman</th><td>Rp{{ number_format($order->delivery_fee, 0, ',', '.') }}</td></tr>
+                            <tr><th>Diskon</th><td>- Rp{{ number_format($order->discount_total, 0, ',', '.') }}</td></tr>
+                            <tr class="border-top"><th>Total Akhir</th><td class="fw-bold">Rp{{ number_format($order->grand_total, 0, ',', '.') }}</td></tr>
+                        </table>
+                    </div>
+                </div>
                 <div class="card mb-4 border-success">
                     <div class="card-header bg-success text-white">
                         <h4 class="card-title text-white mb-0">Aksi WhatsApp</h4>
@@ -423,20 +457,24 @@
                                     <td>{{ $booking->event_date ? \Carbon\Carbon::parse($booking->event_date)->format('d-m-Y') : '-' }}</td>
                                 </tr>
 
-                                <tr>
-                                    <th>Mulai Sewa</th>
-                                    <td>{{ $booking->rental_start ? \Carbon\Carbon::parse($booking->rental_start)->format('d-m-Y') : '-' }}</td>
-                                </tr>
+                                @if($booking->rental_start || $booking->rental_end)
+                                    <tr>
+                                        <th>Mulai Sewa Barang</th>
+                                        <td>{{ $booking->rental_start ? \Carbon\Carbon::parse($booking->rental_start)->format('d-m-Y') : '-' }}</td>
+                                    </tr>
 
-                                <tr>
-                                    <th>Selesai Sewa</th>
-                                    <td>{{ $booking->rental_end ? \Carbon\Carbon::parse($booking->rental_end)->format('d-m-Y') : '-' }}</td>
-                                </tr>
+                                    <tr>
+                                        <th>Selesai Sewa Barang</th>
+                                        <td>{{ $booking->rental_end ? \Carbon\Carbon::parse($booking->rental_end)->format('d-m-Y') : '-' }}</td>
+                                    </tr>
+                                @endif
 
-                                <tr>
-                                    <th>Tanggal Rias</th>
-                                    <td>{{ $booking->makeup_date ? \Carbon\Carbon::parse($booking->makeup_date)->format('d-m-Y') : '-' }}</td>
-                                </tr>
+                                @if($order->serviceAppointments->isEmpty() && $booking->makeup_date)
+                                    <tr>
+                                        <th>Tanggal Rias (Data Lama)</th>
+                                        <td>{{ \Carbon\Carbon::parse($booking->makeup_date)->format('d-m-Y') }}</td>
+                                    </tr>
+                                @endif
 
                                 <tr>
                                     <th>Status Booking</th>
@@ -452,6 +490,44 @@
                         @endif
                     </div>
                 </div>
+
+                @if($order->serviceAppointments->isNotEmpty())
+                    <div class="card">
+                        <div class="card-header">
+                            <h4 class="card-title">Jadwal Jasa Rias</h4>
+                        </div>
+
+                        <div class="card-body">
+                            @foreach($order->serviceAppointments as $appointment)
+                                <div class="border rounded p-3 {{ $loop->last ? '' : 'mb-3' }}">
+                                    <div class="d-flex justify-content-between align-items-start gap-3 mb-2">
+                                        <strong>{{ $appointment->item->name ?? 'Jasa Rias' }}</strong>
+                                        <span class="badge bg-info">
+                                            {{ strtoupper(str_replace('_', ' ', $appointment->appointment_status)) }}
+                                        </span>
+                                    </div>
+                                    <div class="small text-muted">
+                                        <div>Kode: {{ $appointment->appointment_code }}</div>
+                                        <div>
+                                            Jadwal:
+                                            {{ optional($appointment->starts_at)->format('d-m-Y H:i') ?? '-' }}
+                                            -
+                                            {{ optional($appointment->ends_at)->format('H:i') ?? '-' }} WIB
+                                        </div>
+                                        <div>Jumlah: {{ $appointment->people_count }} orang</div>
+                                        <div>
+                                            Lokasi:
+                                            {{ \App\Support\MakeupServiceOptions::locationLabel($appointment->location_type) }}
+                                        </div>
+                                        @if($appointment->location_address)
+                                            <div>Alamat: {{ $appointment->location_address }}</div>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
             </div>
         </div>
     </section>

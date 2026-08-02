@@ -41,10 +41,10 @@ class DashboardController extends Controller
             ->count();
 
         $pendingOrders = Order::whereIn('status', [
-                'pending',
-                'confirmed',
-                'booked',
-            ])
+            'pending',
+            'confirmed',
+            'booked',
+        ])
             ->count();
 
         $qrisPendingPayments = Payment::where('method', 'qris')
@@ -61,9 +61,9 @@ class DashboardController extends Controller
             ->count();
 
         $activeBookings = RentalBooking::whereNotIn('booking_status', [
-                'returned',
-                'cancelled',
-            ])
+            'returned',
+            'cancelled',
+        ])
             ->count();
 
         $todayReturnBookings = RentalBooking::whereDate('rental_end', $today)
@@ -119,14 +119,15 @@ class DashboardController extends Controller
         })->count();
 
         $recentOrders = Order::with(['user', 'payments', 'rentalBookings'])
-            ->latest()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->take(6)
             ->get();
 
         $priorityBookings = RentalBooking::with([
-                'order.user',
-                'order.payments',
-            ])
+            'order.user',
+            'order.payments',
+        ])
             ->whereNotIn('booking_status', [
                 'returned',
                 'cancelled',
@@ -147,7 +148,8 @@ class DashboardController extends Controller
             ->whereHas('payments', function ($query) {
                 $query->where('payment_status', 'pending');
             })
-            ->latest()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->take(5)
             ->get();
 

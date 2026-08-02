@@ -16,9 +16,17 @@ class ProfileUpdateRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
-            'email' => [
+            'fullname' => ['required', 'string', 'max:255'],
+            'username' => [
                 'required',
+                'string',
+                'max:255',
+                Rule::unique(User::class)->ignore($this->user()->id),
+            ],
+            'phone' => ['required', 'string', 'max:30'],
+            'address' => ['nullable', 'string', 'max:2000'],
+            'email' => [
+                'nullable',
                 'string',
                 'lowercase',
                 'email',

@@ -96,10 +96,10 @@
         </div>
 
         <div class="col-md-4 mb-3">
-            <label class="form-label">Harga Harian <span class="text-danger">*</span></label>
+            <label class="form-label">Harga per 3 Hari <span class="text-danger">*</span></label>
             <input type="number" name="daily_price" id="daily_price" class="form-control" min="0" value="{{ old('daily_price') }}" required>
             <small class="text-muted">
-                Bisa mengikuti harga item atau disesuaikan khusus varian.
+                Berlaku untuk satu periode sewa maksimal tiga hari.
             </small>
         </div>
 

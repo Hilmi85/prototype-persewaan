@@ -11,7 +11,10 @@ class OrderTrackingController extends Controller
 {
     public function index()
     {
-        $contact = ContactSetting::where('is_active', true)->first();
+        $contact = ContactSetting::where('is_active', true)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->first();
 
         return view('customer.order-status', [
             'order' => null,
@@ -36,17 +39,18 @@ class OrderTrackingController extends Controller
         $inputPhone = trim($validated['phone']);
 
         $order = Order::with([
-                'user',
-                'orderBundles.bundle.bundleItems.item',
-                'orderItems.item.category',
-                'orderItems.orderItemVariants.itemVariant',
-                'payments',
-                'rentalBookings',
-            ])
+            'user',
+            'orderBundles.bundle.bundleItems.item',
+            'orderItems.item.category',
+            'orderItems.orderItemVariants.itemVariant',
+            'payments',
+            'rentalBookings',
+            'serviceAppointments.item',
+        ])
             ->where('order_code', $orderCode)
             ->first();
 
-        if (!$order || !$this->phoneMatches($inputPhone, $order->user->phone ?? null)) {
+        if (! $order || ! $this->phoneMatches($inputPhone, $order->user->phone ?? null)) {
             return back()
                 ->withInput()
                 ->withErrors([
@@ -54,7 +58,10 @@ class OrderTrackingController extends Controller
                 ]);
         }
 
-        $contact = ContactSetting::where('is_active', true)->first();
+        $contact = ContactSetting::where('is_active', true)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->first();
         $payment = $order->payments->first();
         $booking = $order->rentalBookings->first();
 
@@ -75,14 +82,14 @@ class OrderTrackingController extends Controller
 
     private function phoneMatches(string $inputPhone, ?string $storedPhone): bool
     {
-        if (!$storedPhone) {
+        if (! $storedPhone) {
             return false;
         }
 
         $input = $this->normalizePhone($inputPhone);
         $stored = $this->normalizePhone($storedPhone);
 
-        if (!$input || !$stored) {
+        if (! $input || ! $stored) {
             return false;
         }
 
@@ -100,7 +107,7 @@ class OrderTrackingController extends Controller
         $digits = preg_replace('/\D+/', '', $phone) ?? '';
 
         if (str_starts_with($digits, '62')) {
-            $digits = '0' . substr($digits, 2);
+            $digits = '0'.substr($digits, 2);
         }
 
         return $digits;

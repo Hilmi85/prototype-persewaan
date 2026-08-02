@@ -6,6 +6,7 @@ use App\Models\ItemVariant;
 use App\Models\Order;
 use App\Models\RentalBooking;
 use App\Models\StockMovement;
+use App\Support\AdminTable;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -23,6 +24,7 @@ class RentalBookingController extends Controller
             'booking_status',
             'date_from',
             'date_to',
+            'per_page',
         ]);
 
         $baseQuery = RentalBooking::query()
@@ -70,17 +72,20 @@ class RentalBookingController extends Controller
             'total' => $summaryRows->count(),
             'active' => $summaryRows->whereNotIn('booking_status', ['returned', 'cancelled'])->count(),
             'late' => $summaryRows->filter(function ($booking) {
-                return !$booking->returned_at
+                return ! $booking->returned_at
                     && $booking->rental_end
                     && $booking->rental_end->lt(now()->startOfDay())
-                    && !in_array($booking->booking_status, ['returned', 'cancelled'], true);
+                    && ! in_array($booking->booking_status, ['returned', 'cancelled'], true);
             })->count(),
             'returned' => $summaryRows->where('booking_status', 'returned')->count(),
         ];
 
         $bookings = $baseQuery
-            ->latest()
-            ->paginate(10)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate(
+                AdminTable::perPage($request)
+            )
             ->withQueryString();
 
         return view('admin.rental-booking.index', compact('bookings', 'returnSummary', 'filters'));
@@ -89,7 +94,8 @@ class RentalBookingController extends Controller
     public function create()
     {
         $orders = Order::with('user')
-            ->latest()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->get();
 
         return view('admin.rental-booking.create', compact('orders'));
@@ -117,7 +123,8 @@ class RentalBookingController extends Controller
         $rentalBooking->load('order.user');
 
         $orders = Order::with('user')
-            ->latest()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->get();
 
         return view('admin.rental-booking.edit', compact('rentalBooking', 'orders'));
@@ -128,7 +135,7 @@ class RentalBookingController extends Controller
         $validated = $this->validateBooking($request, $rentalBooking);
 
         foreach (['rental_start', 'rental_end', 'event_date', 'fitting_date', 'makeup_date'] as $dateField) {
-            if (!$request->filled($dateField)) {
+            if (! $request->filled($dateField)) {
                 $validated[$dateField] = $rentalBooking->{$dateField}
                     ? $rentalBooking->{$dateField}->format('Y-m-d')
                     : null;
@@ -204,7 +211,7 @@ class RentalBookingController extends Controller
 
             if ($booking->returned_at) {
                 throw ValidationException::withMessages([
-                    'returned_at' => 'Booking ini sudah pernah diproses pengembaliannya pada ' . $booking->returned_at->format('d-m-Y H:i') . '.',
+                    'returned_at' => 'Booking ini sudah pernah diproses pengembaliannya pada '.$booking->returned_at->format('d-m-Y H:i').'.',
                 ]);
             }
 
@@ -214,7 +221,7 @@ class RentalBookingController extends Controller
 
             $returnStockAction = $data['return_stock_action'];
 
-            $returnedAt = !empty($data['returned_at'])
+            $returnedAt = ! empty($data['returned_at'])
                 ? Carbon::parse($data['returned_at'])
                 : now();
 
@@ -224,7 +231,7 @@ class RentalBookingController extends Controller
                     ->lockForUpdate()
                     ->first();
 
-                if (!$variant) {
+                if (! $variant) {
                     continue;
                 }
 
@@ -241,9 +248,9 @@ class RentalBookingController extends Controller
                 };
 
                 $movementNote = trim(
-                    'Pengembalian booking ' . $booking->booking_code .
-                    '. Kondisi: ' . ($data['return_condition'] ?? '-') .
-                    '. ' . ($data['return_notes'] ?? '')
+                    'Pengembalian booking '.$booking->booking_code.
+                    '. Kondisi: '.($data['return_condition'] ?? '-').
+                    '. '.($data['return_notes'] ?? '')
                 );
 
                 if ($returnStockAction === 'restore_available') {
@@ -311,7 +318,7 @@ class RentalBookingController extends Controller
                 'total_return_fee' => $lateFee + $damageFee,
             ]);
 
-            if ($booking->order && !in_array($booking->order->status, ['cancelled', 'completed'], true)) {
+            if ($booking->order && ! in_array($booking->order->status, ['cancelled', 'completed'], true)) {
                 $booking->order->update([
                     'status' => 'completed',
                 ]);
@@ -321,7 +328,7 @@ class RentalBookingController extends Controller
 
     private function syncOrderFromBooking(?Order $order): void
     {
-        if (!$order) {
+        if (! $order) {
             return;
         }
 
@@ -335,27 +342,32 @@ class RentalBookingController extends Controller
 
         if ($bookings->every(fn ($booking) => $booking->booking_status === 'cancelled')) {
             $order->update(['status' => 'cancelled']);
+
             return;
         }
 
         if ($bookings->contains(fn ($booking) => $booking->booking_status === 'returned')) {
             $order->update(['status' => 'completed']);
+
             return;
         }
 
         if ($bookings->contains(fn ($booking) => $booking->booking_status === 'done')) {
             $order->update(['status' => 'completed']);
+
             return;
         }
 
         if ($bookings->contains(fn ($booking) => $booking->booking_status === 'picked_up')) {
             $order->update(['status' => 'in_progress']);
+
             return;
         }
 
         if ($bookings->contains(fn ($booking) => in_array($booking->booking_status, ['scheduled', 'rescheduled'], true))) {
             $paid = $order->payments->contains(fn ($payment) => $payment->payment_status === 'paid');
             $order->update(['status' => $paid ? 'booked' : 'confirmed']);
+
             return;
         }
 
@@ -371,13 +383,13 @@ class RentalBookingController extends Controller
 
         foreach ($booking->order?->orderItems ?? [] as $orderItem) {
             foreach ($orderItem->orderItemVariants as $orderItemVariant) {
-                if (!$orderItemVariant->item_variant_id || (int) $orderItemVariant->qty <= 0) {
+                if (! $orderItemVariant->item_variant_id || (int) $orderItemVariant->qty <= 0) {
                     continue;
                 }
 
                 $variantId = (int) $orderItemVariant->item_variant_id;
 
-                if (!isset($rows[$variantId])) {
+                if (! isset($rows[$variantId])) {
                     $rows[$variantId] = [
                         'variant_id' => $variantId,
                         'qty' => 0,
@@ -419,7 +431,7 @@ class RentalBookingController extends Controller
     private function generateBookingCode(): string
     {
         do {
-            $code = 'BOOK-' . now()->format('Ymd') . '-' . strtoupper(Str::random(6));
+            $code = 'BOOK-'.now()->format('Ymd').'-'.strtoupper(Str::random(6));
         } while (RentalBooking::where('booking_code', $code)->exists());
 
         return $code;

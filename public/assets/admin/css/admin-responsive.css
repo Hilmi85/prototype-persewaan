@@ -49,6 +49,184 @@ body {
     min-height: 42px;
 }
 
+/* =========================================================
+   ADMIN TABLE FILTER TOOLBAR
+   ========================================================= */
+
+.admin-table-tools {
+    overflow: hidden;
+    border: 1px solid var(--admin-soft-border);
+    border-radius: 16px;
+    background: var(--bs-body-bg);
+    box-shadow: 0 8px 24px rgba(38, 50, 56, 0.05);
+}
+
+.admin-table-tools__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.9rem 1rem;
+    background: linear-gradient(
+        135deg,
+        rgba(var(--bs-primary-rgb), 0.08),
+        rgba(var(--bs-info-rgb), 0.03)
+    );
+}
+
+.admin-table-tools__summary {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.admin-table-tools__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    border-radius: 12px;
+    color: var(--bs-primary);
+    background: rgba(var(--bs-primary-rgb), 0.12);
+}
+
+.admin-table-tools__body {
+    border-top: 1px solid var(--admin-soft-border);
+    padding: 1rem;
+}
+
+.admin-table-filter-fields {
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.admin-table-filter-fields > div:not(.admin-table-filter-actions) {
+    flex: 0 1 170px;
+}
+
+.admin-table-filter-fields .admin-table-filter-search {
+    flex: 1 1 280px;
+    min-width: 240px;
+}
+
+.admin-table-filter-fields .admin-table-filter-date-range {
+    flex: 1 1 300px;
+    min-width: 280px;
+}
+
+.admin-table-filter-fields .admin-table-filter-wide {
+    flex: 1 1 260px;
+    min-width: 220px;
+}
+
+.admin-table-filter-date-range .input-group {
+    flex-wrap: nowrap;
+}
+
+.admin-table-filter-fields .admin-table-filter-per-page {
+    flex: 0 0 145px;
+}
+
+.admin-table-filter-fields .form-label {
+    display: block;
+    margin-bottom: 0.35rem;
+    color: var(--bs-secondary-color);
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.025em;
+}
+
+.admin-table-filter-fields .form-control,
+.admin-table-filter-fields .form-select,
+.admin-table-filter-fields .input-group-text {
+    min-height: 40px;
+    border-color: #dfe5ec;
+}
+
+.admin-table-filter-fields .form-control:focus,
+.admin-table-filter-fields .form-select:focus {
+    border-color: rgba(var(--bs-primary-rgb), 0.65);
+    box-shadow: 0 0 0 0.2rem rgba(var(--bs-primary-rgb), 0.12);
+}
+
+.admin-table-filter-fields .input-group-text {
+    color: var(--bs-secondary-color);
+    background: var(--bs-tertiary-bg);
+}
+
+.admin-table-filter-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 40px;
+}
+
+.admin-table-filter-actions .btn {
+    min-height: 40px;
+}
+
+.admin-table-inline-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    padding: 0.7rem 0.85rem;
+    border: 1px solid var(--admin-soft-border);
+    border-radius: 12px;
+    color: var(--bs-secondary-color);
+    background: var(--bs-tertiary-bg);
+    font-size: 0.86rem;
+}
+
+.admin-table-pagination nav {
+    width: 100%;
+}
+
+.admin-table-pagination .pagination {
+    justify-content: flex-end;
+    margin-bottom: 0;
+}
+
+.admin-table-empty {
+    max-width: 430px;
+    margin: 0 auto;
+}
+
+.admin-table-empty__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 54px;
+    height: 54px;
+    border-radius: 16px;
+    color: var(--bs-primary);
+    background: rgba(var(--bs-primary-rgb), 0.1);
+    font-size: 1.35rem;
+}
+
+[data-bs-theme="dark"] .admin-table-tools {
+    border-color: rgba(255, 255, 255, 0.1);
+    box-shadow: none;
+}
+
+[data-bs-theme="dark"] .admin-table-tools__body,
+[data-bs-theme="dark"] .admin-table-inline-summary {
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+[data-bs-theme="dark"] .admin-table-filter-fields .form-control,
+[data-bs-theme="dark"] .admin-table-filter-fields .form-select,
+[data-bs-theme="dark"] .admin-table-filter-fields .input-group-text {
+    border-color: rgba(255, 255, 255, 0.14);
+}
+
 /* Make dashboard cards breathe */
 .stats-icon {
     flex-shrink: 0;
@@ -96,6 +274,35 @@ body {
 
     .modal-dialog {
         margin: 0.75rem;
+    }
+
+    .admin-table-tools__body {
+        padding: 0.9rem;
+    }
+
+    .admin-table-filter-fields {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: end;
+    }
+
+    .admin-table-filter-fields > div,
+    .admin-table-filter-fields .admin-table-filter-search,
+    .admin-table-filter-fields .admin-table-filter-date-range,
+    .admin-table-filter-fields .admin-table-filter-wide,
+    .admin-table-filter-fields .admin-table-filter-per-page {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .admin-table-filter-search,
+    .admin-table-filter-actions {
+        grid-column: 1 / -1;
+    }
+
+    .admin-table-filter-fields .form-control,
+    .admin-table-filter-fields .form-select {
+        width: 100%;
     }
 }
 
@@ -151,6 +358,22 @@ body {
         flex-wrap: wrap;
         gap: 0.25rem;
     }
+
+    .admin-table-tools__header {
+        padding: 0.8rem 0.9rem;
+    }
+
+    .admin-table-tools__summary {
+        gap: 0.55rem;
+    }
+
+    .admin-table-tools__summary .badge {
+        flex-basis: auto;
+    }
+
+    .admin-table-filter-actions .btn {
+        flex: 1 1 0;
+    }
 }
 
 /* Compact mobile tables for action-heavy pages */
@@ -171,5 +394,31 @@ body {
 
     .modal-content {
         border-radius: 1rem;
+    }
+
+    .admin-table-filter-fields {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .admin-table-filter-search,
+    .admin-table-filter-actions {
+        grid-column: auto;
+    }
+
+    .admin-table-tools__icon {
+        display: none;
+    }
+
+    .admin-table-tools__header .btn {
+        min-height: 38px;
+    }
+
+    .admin-table-inline-summary {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .admin-table-pagination .pagination {
+        justify-content: center;
     }
 }

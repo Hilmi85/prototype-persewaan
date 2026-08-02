@@ -45,52 +45,62 @@
 
 <div class="page-content">
 <section class="section">
-    <div class="card border mb-4">
-        <div class="card-body">
-            <form action="{{ route('item-variants.stockHistory') }}" method="GET">
-                <div class="row g-3 align-items-end">
-                    <div class="col-md-4">
-                        <label class="form-label">Cari</label>
-                        <input type="text"
-                               name="search"
-                               class="form-control"
-                               value="{{ request('search') }}"
-                               placeholder="Item / SKU / order / booking / catatan">
-                    </div>
-
-                    <div class="col-md-3">
-                        <label class="form-label">Tipe Perubahan</label>
-                        <select name="movement_type" class="form-select">
-                            <option value="">Semua</option>
-                            @foreach($movementLabels as $type => $label)
-                                <option value="{{ $type }}" {{ request('movement_type') === $type ? 'selected' : '' }}>
-                                    {{ $label }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div class="col-md-3">
-                        <label class="form-label">Tanggal</label>
-                        <div class="input-group">
-                            <input type="date" name="date_from" class="form-control" value="{{ request('date_from') }}">
-                            <input type="date" name="date_to" class="form-control" value="{{ request('date_to') }}">
-                        </div>
-                    </div>
-
-                    <div class="col-md-2 d-flex gap-2">
-                        <button type="submit" class="btn btn-primary w-100">
-                            <i class="bi bi-search me-1"></i>Filter
-                        </button>
-
-                        <a href="{{ route('item-variants.stockHistory') }}" class="btn btn-light">
-                            Reset
-                        </a>
-                    </div>
-                </div>
-            </form>
+    <x-admin.table-controls
+        :action="route('item-variants.stockHistory')"
+        :paginator="$movements"
+        :show-search="false"
+        filter-id="stock-history-filters"
+        per-page-id="stock-history-per-page"
+    >
+        <div class="admin-table-filter-field admin-table-filter-search">
+            <label for="stock-history-search" class="form-label">Pencarian</label>
+            <div class="input-group">
+                <span class="input-group-text" aria-hidden="true">
+                    <i class="bi bi-search"></i>
+                </span>
+                <input
+                    type="search"
+                    id="stock-history-search"
+                    name="search"
+                    class="form-control"
+                    value="{{ request('search') }}"
+                    placeholder="Item, SKU, order, booking, atau catatan"
+                >
+            </div>
         </div>
-    </div>
+
+        <div class="admin-table-filter-field">
+            <label for="stock-history-type" class="form-label">Tipe Perubahan</label>
+            <select id="stock-history-type" name="movement_type" class="form-select">
+                <option value="">Semua tipe</option>
+                @foreach($movementLabels as $type => $label)
+                    <option value="{{ $type }}" @selected(request('movement_type') === $type)>
+                        {{ $label }}
+                    </option>
+                @endforeach
+            </select>
+        </div>
+
+        <div class="admin-table-filter-field admin-table-filter-date-range">
+            <label class="form-label">Tanggal</label>
+            <div class="input-group">
+                <input
+                    type="date"
+                    name="date_from"
+                    class="form-control"
+                    value="{{ request('date_from') }}"
+                    aria-label="Tanggal perubahan mulai"
+                >
+                <input
+                    type="date"
+                    name="date_to"
+                    class="form-control"
+                    value="{{ request('date_to') }}"
+                    aria-label="Tanggal perubahan selesai"
+                >
+            </div>
+        </div>
+    </x-admin.table-controls>
 
     <div class="card">
         <div class="card-header">
@@ -186,21 +196,16 @@
                                 </td>
                             </tr>
                         @empty
-                            <tr>
-                                <td colspan="10" class="text-center text-muted py-4">
-                                    Belum ada histori stok.
-                                </td>
-                            </tr>
+                            <x-admin.table-empty
+                                colspan="10"
+                                message="Belum ada histori stok."
+                            />
                         @endforelse
                     </tbody>
                 </table>
             </div>
 
-            @if($movements->hasPages())
-                <div class="mt-3">
-                    {{ $movements->links() }}
-                </div>
-            @endif
+            <x-admin.table-pagination :paginator="$movements" />
         </div>
     </div>
 </section>

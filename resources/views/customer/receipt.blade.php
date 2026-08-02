@@ -4,42 +4,65 @@
     <meta charset="UTF-8">
     <title>Struk Transaksi {{ $order->order_code }}</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <style>
+        :root {
+            --primary: #1d5048;
+            --primary-dark: #123a35;
+            --ink: #172522;
+            --muted: #687773;
+            --surface: #ffffff;
+            --soft: #f1f5f2;
+            --line: #dfe8e3;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
         body {
-            font-family: Arial, sans-serif;
-            background: #f5f5f5;
-            color: #222;
             margin: 0;
-            padding: 24px;
+            padding: 32px 20px;
+            background: #f4f7f5;
+            color: var(--ink);
+            font-family: "Manrope", Arial, sans-serif;
+            font-size: 14px;
+            line-height: 1.6;
         }
 
         .receipt-wrapper {
             max-width: 820px;
             margin: 0 auto;
-            background: #fff;
-            border: 1px solid #ddd;
-            padding: 32px;
+            padding: clamp(24px, 5vw, 48px);
+            border: 1px solid var(--line);
+            border-radius: 22px;
+            background: var(--surface);
+            box-shadow: 0 24px 70px rgba(20, 48, 42, 0.09);
         }
 
         .header {
             display: flex;
             justify-content: space-between;
             gap: 24px;
-            border-bottom: 3px solid #8b5e3c;
-            padding-bottom: 20px;
-            margin-bottom: 24px;
+            margin-bottom: 32px;
+            padding-bottom: 28px;
+            border-bottom: 1px solid var(--line);
         }
 
         .brand h1 {
             margin: 0;
-            color: #8b5e3c;
-            font-size: 28px;
+            color: var(--primary);
+            font-size: 26px;
+            letter-spacing: -0.04em;
         }
 
         .brand p {
             margin: 6px 0 0;
-            color: #666;
+            color: var(--muted);
+            font-size: 13px;
         }
 
         .status {
@@ -48,10 +71,11 @@
 
         .status-badge {
             display: inline-block;
-            padding: 8px 14px;
+            padding: 7px 13px;
             border-radius: 999px;
-            font-weight: bold;
-            font-size: 13px;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.07em;
         }
 
         .status-paid {
@@ -70,14 +94,18 @@
         }
 
         .section {
-            margin-bottom: 24px;
+            margin-bottom: 30px;
         }
 
         .section h3 {
-            color: #8b5e3c;
-            border-bottom: 1px solid #eee;
-            padding-bottom: 8px;
-            margin-bottom: 14px;
+            margin: 0 0 14px;
+            padding-bottom: 9px;
+            border-bottom: 1px solid var(--line);
+            color: var(--ink);
+            font-size: 14px;
+            font-weight: 800;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
         }
 
         table {
@@ -92,19 +120,23 @@
 
         table.info td:first-child {
             width: 190px;
-            color: #666;
+            color: var(--muted);
         }
 
         table.items th,
         table.items td {
-            border: 1px solid #ddd;
-            padding: 10px;
+            padding: 11px 12px;
+            border: 1px solid var(--line);
             text-align: left;
             vertical-align: top;
         }
 
         table.items th {
-            background: #fff7ef;
+            background: var(--soft);
+            color: #4e625c;
+            font-size: 11px;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
         }
 
         .text-right {
@@ -114,6 +146,7 @@
         .summary {
             margin-left: auto;
             width: 320px;
+            max-width: 100%;
         }
 
         .summary td {
@@ -121,47 +154,85 @@
         }
 
         .summary tr.total td {
-            border-top: 2px solid #8b5e3c;
+            border-top: 2px solid var(--primary);
             font-size: 18px;
-            font-weight: bold;
-            color: #8b5e3c;
+            font-weight: 800;
+            color: var(--primary);
         }
 
         .actions {
             max-width: 820px;
             margin: 18px auto 0;
             display: flex;
+            flex-wrap: wrap;
             justify-content: center;
             gap: 12px;
         }
 
         .btn {
-            border: 0;
-            padding: 12px 18px;
+            display: inline-flex;
+            min-height: 44px;
+            align-items: center;
+            justify-content: center;
+            padding: 10px 18px;
+            border: 1px solid transparent;
             border-radius: 999px;
             cursor: pointer;
             text-decoration: none;
-            font-weight: bold;
-            display: inline-block;
+            font-size: 13px;
+            font-weight: 800;
         }
 
         .btn-primary {
-            background: #8b5e3c;
+            background: var(--primary);
             color: #fff;
         }
 
         .btn-secondary {
-            background: #e9ecef;
-            color: #333;
+            border-color: var(--line);
+            background: #fff;
+            color: var(--primary);
         }
 
         .footer {
             margin-top: 32px;
-            padding-top: 16px;
-            border-top: 1px dashed #ccc;
-            color: #666;
-            font-size: 13px;
+            padding-top: 20px;
+            border-top: 1px dashed var(--line);
+            color: var(--muted);
+            font-size: 12px;
             text-align: center;
+        }
+
+        @media (max-width: 640px) {
+            body {
+                padding: 12px;
+            }
+
+            .receipt-wrapper {
+                padding: 22px 17px;
+                border-radius: 16px;
+            }
+
+            .header {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            .status {
+                text-align: left;
+            }
+
+            .section {
+                overflow-x: auto;
+            }
+
+            table.info td:first-child {
+                width: 130px;
+            }
+
+            table.items {
+                min-width: 650px;
+            }
         }
 
         @media print {
@@ -174,6 +245,7 @@
                 border: none;
                 max-width: 100%;
                 padding: 0;
+                box-shadow: none;
             }
 
             .actions {
@@ -289,23 +361,70 @@
                     <td>Tanggal Acara</td>
                     <td>{{ optional($booking->event_date)->format('d-m-Y') ?? '-' }}</td>
                 </tr>
-                <tr>
-                    <td>Mulai Sewa</td>
-                    <td>{{ optional($booking->rental_start)->format('d-m-Y') ?? '-' }}</td>
-                </tr>
-                <tr>
-                    <td>Selesai Sewa</td>
-                    <td>{{ optional($booking->rental_end)->format('d-m-Y') ?? '-' }}</td>
-                </tr>
-                <tr>
-                    <td>Tanggal Rias</td>
-                    <td>{{ optional($booking->makeup_date)->format('d-m-Y') ?? '-' }}</td>
-                </tr>
+                @if($booking->rental_start || $booking->rental_end)
+                    <tr>
+                        <td>Mulai Sewa Barang</td>
+                        <td>{{ optional($booking->rental_start)->format('d-m-Y') ?? '-' }}</td>
+                    </tr>
+                    <tr>
+                        <td>Selesai Sewa Barang</td>
+                        <td>{{ optional($booking->rental_end)->format('d-m-Y') ?? '-' }}</td>
+                    </tr>
+                @endif
+                @if($order->serviceAppointments->isEmpty() && $booking->makeup_date)
+                    <tr>
+                        <td>Tanggal Rias (Data Lama)</td>
+                        <td>{{ optional($booking->makeup_date)->format('d-m-Y') }}</td>
+                    </tr>
+                @endif
                 <tr>
                     <td>Status Booking</td>
                     <td>{{ strtoupper(str_replace('_', ' ', $booking->booking_status)) }}</td>
                 </tr>
             </table>
+        </div>
+    @endif
+
+    @if($order->serviceAppointments->isNotEmpty())
+        <div class="section">
+            <h3>Jadwal Jasa Rias</h3>
+
+            @foreach($order->serviceAppointments as $appointment)
+                <table class="info">
+                    <tr>
+                        <td>Layanan</td>
+                        <td>{{ $appointment->item->name ?? 'Jasa Rias' }}</td>
+                    </tr>
+                    <tr>
+                        <td>Kode Jadwal</td>
+                        <td>{{ $appointment->appointment_code }}</td>
+                    </tr>
+                    <tr>
+                        <td>Waktu</td>
+                        <td>
+                            {{ optional($appointment->starts_at)->format('d-m-Y H:i') ?? '-' }}
+                            - {{ optional($appointment->ends_at)->format('H:i') ?? '-' }} WIB
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Jumlah Orang</td>
+                        <td>{{ $appointment->people_count }}</td>
+                    </tr>
+                    <tr>
+                        <td>Lokasi</td>
+                        <td>
+                            {{ \App\Support\MakeupServiceOptions::locationLabel($appointment->location_type) }}
+                            @if($appointment->location_address)
+                                <br>{{ $appointment->location_address }}
+                            @endif
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Status</td>
+                        <td>{{ strtoupper(str_replace('_', ' ', $appointment->appointment_status)) }}</td>
+                    </tr>
+                </table>
+            @endforeach
         </div>
     @endif
 

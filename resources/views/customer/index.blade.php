@@ -42,200 +42,96 @@
         <div class="row g-5 align-items-center">
             <div class="col-lg-7">
                 <div class="qs-reveal">
-                    <span class="badge badge-glass rounded-pill px-4 py-2 mb-3">
-                        <i class="fa fa-spa me-2"></i>Quin Salon • Baju Adat & Jasa Rias
+                    <span class="badge badge-glass rounded-pill px-3 py-2 mb-4">
+                        <span class="qs-live-dot me-2" aria-hidden="true"></span>
+                        Persewaan pakaian & jasa rias di Jombang
                     </span>
 
                     <h1 class="hero-title text-white fw-bold mb-4">
-                        Sewa Baju Adat, Aksesoris, dan Jasa Rias Jadi Lebih Mudah
+                        Penampilan terbaik untuk momen yang berarti.
                     </h1>
 
                     <p class="hero-copy text-white-soft mb-4">
-                        Temukan koleksi baju adat, lengkapi dengan aksesoris, pilih jasa rias,
-                        atau gunakan rekomendasi paket agar tampilan acara lebih serasi dan praktis.
+                        Pilih pakaian adat dan karnaval, aksesoris, serta jasa rias dalam satu tempat.
+                        Jika belum yakin, sistem rekomendasi membantu menemukan paket yang sesuai.
                     </p>
 
-                    {{-- <div class="d-flex flex-wrap gap-2 mb-5">
-                        <a href="#koleksi-unggulan" class="btn btn-brand rounded-pill px-4 py-3">
-                            <i class="fa fa-shirt me-2"></i>Lihat Koleksi
+                    <div class="d-flex flex-wrap gap-2 mb-5">
+                        <a href="{{ route('recommendation.index') }}" class="btn btn-cream rounded-pill px-4 py-3">
+                            Temukan Paket
+                            <i class="fa fa-arrow-right ms-2" aria-hidden="true"></i>
                         </a>
 
-                        <a href="{{ route('recommendation.index') }}" class="btn btn-ghost-light rounded-pill px-4 py-3">
-                            <i class="fa fa-gift me-2"></i>Coba Rekomendasi
+                        <a href="{{ route('catalog') }}" class="btn btn-ghost-light rounded-pill px-4 py-3">
+                            Lihat Katalog
                         </a>
+                    </div>
 
-                        <a href="{{ route('order.track.index') }}" class="btn btn-cream rounded-pill px-4 py-3">
-                            <i class="fa fa-magnifying-glass me-2"></i>Cek Pesanan
-                        </a>
-                    </div> --}}
-
-                    <div class="row g-3 qs-stagger">
-                        <div class="col-6 col-md-4">
-                            <div class="qs-glass rounded-brand p-3 h-100">
-                                <div class="h2 fw-bold text-white mb-1">
-                                    <span data-count-to="{{ max($totalItems, 0) }}">0</span>+
-                                </div>
-                                <small class="text-white-muted">Koleksi tampil</small>
-                            </div>
+                    <div class="qs-hero-proof qs-stagger" aria-label="Ringkasan layanan">
+                        <div>
+                            <strong><span data-count-to="{{ max($totalItems, 0) }}">0</span>+</strong>
+                            <span>Koleksi aktif</span>
                         </div>
 
-                        <div class="col-6 col-md-4">
-                            <div class="qs-glass rounded-brand p-3 h-100">
-                                <div class="h2 fw-bold text-white mb-1">
-                                    <span data-count-to="{{ max($totalBundles, 0) }}">0</span>+
-                                </div>
-                                <small class="text-white-muted">Paket aktif</small>
-                            </div>
+                        <div>
+                            <strong><span data-count-to="{{ max($totalBundles, 0) }}">0</span>+</strong>
+                            <span>Paket tersedia</span>
                         </div>
 
-                        <div class="col-12 col-md-4">
-                            <div class="qs-glass rounded-brand p-3 h-100">
-                                <div class="h2 fw-bold text-white mb-1">
-                                    <span data-count-to="{{ max($totalVariants, 3) }}">0</span>+
-                                </div>
-                                <small class="text-white-muted">Varian pilihan</small>
-                            </div>
+                        <div>
+                            <strong>5 kriteria</strong>
+                            <span>Rekomendasi terarah</span>
                         </div>
                     </div>
                 </div>
-
-                <div class="card border-0 rounded-brand shadow-brand mt-3 qs-reveal">
-                    <div class="card-body p-3">
-                        <div class="d-flex align-items-center justify-content-between gap-3">
-                            <div>
-                                <small class="text-soft d-block mb-1">Tema tampilan</small>
-                                <strong class="text-brand-dark">Custom warna website</strong>
-                            </div>
-
-                            <div class="d-flex gap-2">
-                                <button type="button" class="btn btn-sm btn-brand-outline rounded-pill" data-qs-theme="cream">
-                                    Cream
-                                </button>
-                                <button type="button" class="btn btn-sm btn-brand-outline rounded-pill" data-qs-theme="rose">
-                                    Rose
-                                </button>
-                                <button type="button" class="btn btn-sm btn-brand-outline rounded-pill" data-qs-theme="gold">
-                                    Gold
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
             </div>
 
             <div class="col-lg-5">
-                <div class="card border-0 rounded-brand shadow-brand-lg overflow-hidden qs-reveal qs-hover-lift">
-                    <div class="ratio ratio-3x4 bg-cream-soft qs-hover-zoom">
-                        <img src="{{ $heroImage }}"
-                             class="w-100 h-100 object-fit-cover"
-                             alt="{{ $heroItem->name ?? 'Koleksi Quin Salon' }}"
-                             onerror="this.onerror=null;this.src='{{ asset('img_item_upload/default.jpg') }}';">
+                <div class="qs-hero-showcase qs-reveal">
+                    <div class="qs-hero-image">
+                        <img
+                            src="{{ $heroImage }}"
+                            alt="{{ $heroItem->name ?? 'Koleksi Quin Salon' }}"
+                            onerror="this.onerror=null;this.src='{{ asset('img_item_upload/default.jpg') }}';"
+                        >
+                        <span class="qs-hero-image-label">
+                            <i class="fa fa-sparkles me-2" aria-hidden="true"></i>Koleksi pilihan
+                        </span>
                     </div>
 
-                    <div class="card-body p-4 bg-white">
-                        <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
-                            <div>
-                                <span class="badge badge-soft-brand rounded-pill px-3 py-2 mb-2">
-                                    Koleksi Pilihan
-                                </span>
-
-                                <h5 class="fw-bold text-brand-dark mb-1">
-                                    {{ $heroItem->name ?? 'Koleksi Quin Salon' }}
-                                </h5>
-
-                                <p class="text-soft small mb-0">
-                                    @if($heroItem)
-                                        {{ \Illuminate\Support\Str::limit($heroItem->description, 85) }}
-                                    @else
-                                        Temukan pilihan baju adat dan layanan rias terbaik untuk acara spesial Anda.
-                                    @endif
-                                </p>
-                            </div>
-
-                            <span class="btn btn-icon-soft rounded-circle flex-shrink-0">
-                                <i class="fa fa-star"></i>
-                            </span>
+                    <div class="qs-hero-product">
+                        <div>
+                            <small>{{ $heroItem->category->cat_name ?? 'Koleksi Quin Salon' }}</small>
+                            <h2>{{ $heroItem->name ?? 'Temukan gaya untuk acara Anda' }}</h2>
                         </div>
 
-                        <div class="bg-cream-soft border-cream rounded-brand p-3 mb-3">
-                            <div class="row g-3">
-                                <div class="col-6">
-                                    <small class="text-soft d-block">Mulai dari</small>
-                                    <strong class="price-text">
-                                        {{ $heroItem ? $formatPrice($heroItem->price) : 'Rp0' }}
-                                    </strong>
-                                </div>
-
-                                <div class="col-6">
-                                    <small class="text-soft d-block">Kategori</small>
-                                    <strong class="text-brand-dark">
-                                        {{ $heroItem->category->cat_name ?? 'Baju Adat' }}
-                                    </strong>
-                                </div>
-                            </div>
+                        <div class="qs-hero-product-price">
+                            <small>Mulai dari</small>
+                            <strong>{{ $heroItem ? $formatPrice($heroItem->price) : 'Lihat katalog' }}</strong>
                         </div>
 
-                        <div class="d-flex flex-wrap gap-2">
-                            <a href="{{ route('catalog') }}" class="btn btn-brand rounded-pill px-4">
-                                Buka Katalog
+                        @if($heroItem)
+                            <a href="{{ route('catalog.show', $heroItem->id) }}" aria-label="Lihat detail {{ $heroItem->name }}">
+                                <i class="fa fa-arrow-up-right-from-square" aria-hidden="true"></i>
                             </a>
+                        @else
+                            <a href="{{ route('catalog') }}" aria-label="Lihat katalog">
+                                <i class="fa fa-arrow-right" aria-hidden="true"></i>
+                            </a>
+                        @endif
+                    </div>
 
-                            @if($heroItem)
-                                <a href="{{ route('catalog.show', $heroItem->id) }}" class="btn btn-brand-outline rounded-pill px-4">
-                                    Detail
-                                </a>
-                            @endif
+                    <div class="qs-hero-note">
+                        <span><i class="fa fa-circle-check" aria-hidden="true"></i></span>
+                        <div>
+                            <strong>Data selalu terhubung</strong>
+                            <small>Harga dan ketersediaan mengikuti data admin.</small>
                         </div>
                     </div>
                 </div>
-
             </div>
         </div>
-
-            {{-- <div class="card border-0 rounded-brand shadow-brand mt-5 qs-reveal">
-                <div class="card-body p-3 p-lg-4">
-                    <div class="row g-3 align-items-center">
-                        <div class="col-lg-3">
-                            <h5 class="fw-bold text-brand-dark mb-1">
-                                Mau mulai dari mana?
-                            </h5>
-                            <p class="text-soft small mb-lg-0">
-                                Pilih kebutuhan utama Anda.
-                            </p>
-                        </div>
-
-                        <div class="col-lg-9">
-                            <div class="row g-2">
-                                <div class="col-6 col-md-3">
-                                    <a href="{{ route('catalog') }}" class="btn btn-brand-outline rounded-pill w-100">
-                                        <i class="fa fa-shirt me-2"></i>Baju
-                                    </a>
-                                </div>
-
-                                <div class="col-6 col-md-3">
-                                    <a href="{{ route('accessories.index') }}" class="btn btn-brand-outline rounded-pill w-100">
-                                        <i class="fa fa-crown me-2"></i>Aksesoris
-                                    </a>
-                                </div>
-
-                                <div class="col-6 col-md-3">
-                                    <a href="{{ route('rias.index') }}" class="btn btn-brand-outline rounded-pill w-100">
-                                        <i class="fa fa-wand-magic-sparkles me-2"></i>Rias
-                                    </a>
-                                </div>
-
-                                <div class="col-6 col-md-3">
-                                    <a href="{{ route('recommendation.index') }}" class="btn btn-brand rounded-pill w-100">
-                                        <i class="fa fa-gift me-2"></i>Paket
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div> --}}
-   </div>
+    </div>
 </section>
 
 <section class="container-fluid py-5 section-cream">
@@ -249,10 +145,11 @@
                                 <i class="fa fa-shirt"></i>
                             </div>
 
-                            <h5 class="fw-bold text-brand-dark mb-2">Baju Adat</h5>
+                            <h5 class="fw-bold text-brand-dark mb-2">Pakaian</h5>
 
                             <p class="text-soft small mb-4">
-                                Pilihan koleksi baju adat untuk wisuda, lamaran, pernikahan, dan acara adat.
+                                Pilihan pakaian adat dan karnaval untuk wisuda,
+                                lamaran, pernikahan, pesta, dan pertunjukan.
                             </p>
 
                             <span class="text-brand fw-bold small">
@@ -347,7 +244,7 @@
                         </h2>
 
                         <p class="text-soft lh-comfy mb-4">
-                            Quin Salon membantu pelanggan menemukan tampilan terbaik melalui koleksi baju adat,
+                            Quin Salon membantu pelanggan menemukan tampilan terbaik melalui koleksi pakaian,
                             aksesoris, jasa rias, dan paket rekomendasi. Semua layanan disusun agar proses memilih,
                             memesan, dan mengecek status pesanan terasa lebih mudah.
                         </p>
@@ -377,7 +274,7 @@
 
                                         <div>
                                             <h6 class="fw-bold text-brand-dark mb-1">Layanan</h6>
-                                            <p class="text-soft small mb-0">Baju adat, aksesoris, rias, dan paket</p>
+                                            <p class="text-soft small mb-0">Pakaian, aksesoris, rias, dan paket</p>
                                         </div>
                                     </div>
                                 </div>
@@ -413,7 +310,7 @@
                             <div>
                                 <h6 class="fw-bold text-brand-dark mb-1">Pilih Kebutuhan</h6>
                                 <p class="text-soft mb-0">
-                                    Buka katalog baju adat, aksesoris, jasa rias, atau gunakan rekomendasi paket.
+                                    Buka katalog pakaian, aksesoris, jasa rias, atau gunakan rekomendasi paket.
                                 </p>
                             </div>
                         </div>
@@ -473,7 +370,7 @@
                 </span>
 
                 <h2 class="section-title fw-bold mb-2">
-                    Preview Baju Adat Quin Salon
+                    Preview Pakaian Quin Salon
                 </h2>
 
                 <p class="text-soft mb-0 max-w-760">
@@ -510,7 +407,7 @@
                             <div class="card-body p-4">
                                 <div class="d-flex flex-wrap gap-2 mb-3">
                                     <span class="catalog-chip">
-                                        <i class="fa fa-tag me-1"></i>{{ $item->category->cat_name ?? 'Baju Adat' }}
+                                        <i class="fa fa-tag me-1"></i>{{ $item->category->cat_name ?? 'Pakaian' }}
                                     </span>
 
                                     @if($item->gender)
@@ -541,7 +438,7 @@
                                 <div class="bg-cream-soft border-cream rounded-brand p-3 mb-3">
                                     <div class="d-flex justify-content-between align-items-end gap-3">
                                         <div>
-                                            <small class="text-soft d-block mb-1">Harga sewa mulai</small>
+                                            <small class="text-soft d-block mb-1">Harga sewa per 3 hari</small>
                                             <div class="price-text">
                                                 {{ $formatPrice($item->price) }}
                                             </div>
@@ -580,7 +477,7 @@
                     <h4 class="fw-bold text-brand-dark mb-2">Koleksi belum tersedia</h4>
 
                     <p class="text-soft mb-0">
-                        Silakan tambahkan data baju adat aktif melalui halaman admin.
+                        Silakan tambahkan data pakaian aktif melalui halaman admin.
                     </p>
                 </div>
             </div>
@@ -604,7 +501,7 @@
                             </h2>
 
                             <p class="text-white-muted lh-comfy mb-4">
-                                Gunakan fitur rekomendasi untuk membantu memilih kombinasi baju adat,
+                                Gunakan fitur rekomendasi untuk membantu memilih kombinasi pakaian,
                                 aksesoris, dan jasa rias sesuai acara, kategori adat, gender, kebutuhan rias, dan budget.
                             </p>
 
@@ -726,12 +623,12 @@
 
 <section class="container-fluid py-5 bg-cream">
     <div class="container py-lg-4">
-        <div class="text-center mb-5 qs-reveal">
+        <div class="text-center mb-5 qs-section-heading qs-reveal">
             <span class="section-eyebrow d-inline-block mb-2">
                 Kenapa Quin Salon?
             </span>
 
-            <h2 class="section-title fw-bold mb-3">
+            <h2 class="section-title fw-bold mx-auto mb-3">
                 Website Dibuat untuk Pengalaman Pelanggan yang Lebih Mudah
             </h2>
 
@@ -856,7 +753,7 @@
                         </h2>
                         <div id="faqTwo" class="accordion-collapse collapse" aria-labelledby="faqTwoHeading" data-bs-parent="#homeFaqAccordion">
                             <div class="accordion-body text-soft">
-                                Bisa. Pelanggan dapat membuka katalog baju adat, aksesoris, dan jasa rias secara terpisah,
+                                Bisa. Pelanggan dapat membuka katalog pakaian, aksesoris, dan jasa rias secara terpisah,
                                 lalu memasukkan item yang dibutuhkan ke keranjang.
                             </div>
                         </div>
@@ -908,7 +805,7 @@
                 </h2>
 
                 <p class="text-soft mx-auto mb-4 max-w-760">
-                    Jelajahi koleksi baju adat, lengkapi dengan aksesoris dan jasa rias,
+                    Jelajahi koleksi pakaian adat dan karnaval, lengkapi dengan aksesoris dan jasa rias,
                     atau gunakan fitur rekomendasi agar pilihan layanan terasa lebih mudah dan terarah.
                 </p>
 

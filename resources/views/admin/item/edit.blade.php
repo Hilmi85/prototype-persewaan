@@ -7,7 +7,8 @@
         <div>
             <h3>Edit Item</h3>
             <p class="text-muted mb-0">
-                Perbarui data item sesuai kebutuhan sistem terbaru.
+                Perbarui pakaian, aksesoris, atau jasa tanpa membatasi
+                kategori koleksi yang dikelola.
             </p>
         </div>
         <div>
@@ -26,6 +27,23 @@
             </div>
 
             <div class="card-body">
+                @if(session('error'))
+                    <div class="alert alert-danger">
+                        <i class="bi bi-exclamation-triangle me-1"></i>{{ session('error') }}
+                    </div>
+                @endif
+
+                @if($errors->any())
+                    <div class="alert alert-danger">
+                        <strong>Data item belum dapat diperbarui.</strong>
+                        <ul class="mb-0 mt-2">
+                            @foreach($errors->all() as $error)
+                                <li>{{ $error }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+
                 <form action="{{ route('items.update', $item->id) }}" method="POST" enctype="multipart/form-data">
                     @csrf
                     @method('PUT')
@@ -56,29 +74,56 @@
                             @error('category_id')
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
+                            <small class="text-muted">
+                                Gunakan kategori untuk membedakan Pakaian Adat,
+                                Pakaian Karnaval, usia, gender, atau koleksi lain.
+                                <a href="{{ route('categories.create') }}">Tambah kategori</a>.
+                            </small>
                         </div>
 
                         <div class="col-md-4 mb-3">
                             <label for="item_type" class="form-label">Jenis Item</label>
                             <select name="item_type" id="item_type"
                                     class="form-select @error('item_type') is-invalid @enderror" required>
-                                <option value="baju_adat" {{ old('item_type', $item->item_type) == 'baju_adat' ? 'selected' : '' }}>Baju Adat</option>
-                                <option value="aksesoris" {{ old('item_type', $item->item_type) == 'aksesoris' ? 'selected' : '' }}>Aksesoris</option>
-                                <option value="jasa_rias" {{ old('item_type', $item->item_type) == 'jasa_rias' ? 'selected' : '' }}>Jasa Rias</option>
+                                @foreach($itemTypeOptions as $value => $label)
+                                    <option value="{{ $value }}"
+                                        {{ \App\Support\ItemOptions::canonicalType(old('item_type', $item->item_type), true) === $value ? 'selected' : '' }}>
+                                        {{ $label }}
+                                    </option>
+                                @endforeach
                             </select>
                             @error('item_type')
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
+                            <small class="text-muted">
+                                Kategori Produk membedakan Pakaian Adat,
+                                Pakaian Karnaval, dan koleksi lainnya.
+                            </small>
                         </div>
 
                         <div class="col-md-4 mb-3">
-                            <label for="adat_category" class="form-label">Kategori Adat</label>
-                            <input type="text" name="adat_category" id="adat_category"
-                                   class="form-control @error('adat_category') is-invalid @enderror"
-                                   value="{{ old('adat_category', $item->adat_category) }}">
+                            <label for="adat_category" class="form-label">Tema / Adat</label>
+                            <input
+                                type="text"
+                                name="adat_category"
+                                id="adat_category"
+                                list="itemThemeOptions"
+                                maxlength="255"
+                                class="form-control @error('adat_category') is-invalid @enderror"
+                                value="{{ old('adat_category', $item->adat_category) }}"
+                                placeholder="Contoh: Jawa atau Karnaval Nusantara"
+                            >
+                            <datalist id="itemThemeOptions">
+                                @foreach($themeOptions as $option)
+                                    <option value="{{ $option }}"></option>
+                                @endforeach
+                            </datalist>
                             @error('adat_category')
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
+                            <small class="text-muted">
+                                Opsional dan dapat diisi bebas sesuai tema item.
+                            </small>
                         </div>
 
                         <div class="col-md-4 mb-3">
@@ -86,9 +131,9 @@
                             <select name="gender" id="gender"
                                     class="form-select @error('gender') is-invalid @enderror">
                                 <option value="">-- Pilih Gender --</option>
-                                <option value="Laki-laki" {{ old('gender', $item->gender) == 'Laki-laki' ? 'selected' : '' }}>Laki-laki</option>
-                                <option value="Perempuan" {{ old('gender', $item->gender) == 'Perempuan' ? 'selected' : '' }}>Perempuan</option>
-                                <option value="Unisex" {{ old('gender', $item->gender) == 'Unisex' ? 'selected' : '' }}>Unisex</option>
+                                @foreach($genderOptions as $option)
+                                    <option value="{{ $option }}" {{ old('gender', $item->gender) === $option ? 'selected' : '' }}>{{ $option }}</option>
+                                @endforeach
                             </select>
                             @error('gender')
                                 <div class="invalid-feedback">{{ $message }}</div>
@@ -96,12 +141,26 @@
                         </div>
 
                         <div class="col-md-6 mb-3">
-                            <label for="price" class="form-label">Harga</label>
-                            <input type="number" name="price" id="price"
-                                   class="form-control @error('price') is-invalid @enderror"
-                                   value="{{ old('price', $item->price) }}" min="0" required>
+                            <label for="price" class="form-label">
+                                <span id="item-price-label">
+                                    {{ \App\Support\ItemOptions::isService(old('item_type', $item->item_type))
+                                        ? 'Harga layanan'
+                                        : 'Harga sewa per 3 hari' }}
+                                </span>
+                            </label>
+                            <div class="input-group">
+                                <span class="input-group-text">Rp</span>
+                                <input type="number" name="price" id="price"
+                                       class="form-control @error('price') is-invalid @enderror"
+                                       value="{{ old('price', $item->price) }}" min="0" required>
+                                <span class="input-group-text" id="item-price-suffix">
+                                    {{ \App\Support\ItemOptions::isService(old('item_type', $item->item_type))
+                                        ? (old('service_pricing_type', $item->service_pricing_type) === 'per_session' ? '/sesi' : '/orang')
+                                        : '/3 hari' }}
+                                </span>
+                            </div>
                             @error('price')
-                                <div class="invalid-feedback">{{ $message }}</div>
+                                <div class="invalid-feedback d-block">{{ $message }}</div>
                             @enderror
                         </div>
 
@@ -115,6 +174,83 @@
                             @error('is_active')
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
+                        </div>
+
+                        <div
+                            id="service-config"
+                            class="col-12 mb-3 {{ \App\Support\ItemOptions::isService(old('item_type', $item->item_type)) ? '' : 'd-none' }}"
+                        >
+                            <div class="alert alert-light border mb-0">
+                                <h5 class="mb-3">
+                                    <i class="bi bi-calendar2-check me-1"></i>
+                                    Pengaturan Jadwal Jasa Rias
+                                </h5>
+
+                                <div class="row">
+                                    <div class="col-md-4 mb-3">
+                                        <label for="service_pricing_type" class="form-label">
+                                            Dasar Harga
+                                        </label>
+                                        <select
+                                            name="service_pricing_type"
+                                            id="service_pricing_type"
+                                            class="form-select @error('service_pricing_type') is-invalid @enderror"
+                                        >
+                                            @foreach($servicePricingOptions as $value => $label)
+                                                <option value="{{ $value }}" @selected(old('service_pricing_type', $item->service_pricing_type ?: 'per_person') === $value)>
+                                                    {{ $label }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                        @error('service_pricing_type')
+                                            <div class="invalid-feedback">{{ $message }}</div>
+                                        @enderror
+                                    </div>
+
+                                    <div class="col-md-4 mb-3">
+                                        <label for="service_duration_minutes" class="form-label">
+                                            Durasi Layanan
+                                        </label>
+                                        <div class="input-group">
+                                            <input
+                                                type="number"
+                                                name="service_duration_minutes"
+                                                id="service_duration_minutes"
+                                                min="15"
+                                                max="720"
+                                                step="15"
+                                                value="{{ old('service_duration_minutes', $item->service_duration_minutes ?: 90) }}"
+                                                class="form-control @error('service_duration_minutes') is-invalid @enderror"
+                                            >
+                                            <span class="input-group-text">menit</span>
+                                        </div>
+                                        @error('service_duration_minutes')
+                                            <div class="invalid-feedback d-block">{{ $message }}</div>
+                                        @enderror
+                                    </div>
+
+                                    <div class="col-md-4 mb-3">
+                                        <label for="service_slot_capacity" class="form-label">
+                                            Kapasitas per Slot
+                                        </label>
+                                        <div class="input-group">
+                                            <input
+                                                type="number"
+                                                name="service_slot_capacity"
+                                                id="service_slot_capacity"
+                                                min="1"
+                                                max="100"
+                                                value="{{ old('service_slot_capacity', $item->service_slot_capacity ?: 1) }}"
+                                                class="form-control @error('service_slot_capacity') is-invalid @enderror"
+                                            >
+                                            <span class="input-group-text">orang</span>
+                                        </div>
+                                        @error('service_slot_capacity')
+                                            <div class="invalid-feedback d-block">{{ $message }}</div>
+                                        @enderror
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
                         <div class="col-12 mb-3">
@@ -134,6 +270,7 @@
                             @error('img')
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
+                            <small class="text-muted">JPG, PNG, atau WEBP maksimal 5 MB.</small>
                         </div>
 
                         @if($item->img)
@@ -163,4 +300,33 @@
         </div>
     </section>
 </div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const itemTypeInput = document.getElementById('item_type');
+    const serviceConfig = document.getElementById('service-config');
+    const pricingTypeInput = document.getElementById('service_pricing_type');
+    const itemPriceLabel = document.getElementById('item-price-label');
+    const itemPriceSuffix = document.getElementById('item-price-suffix');
+
+    function toggleServiceConfig() {
+        const isService = itemTypeInput.value === 'jasa_rias';
+        serviceConfig.classList.toggle('d-none', !isService);
+
+        serviceConfig.querySelectorAll('input, select').forEach(function (field) {
+            field.required = isService;
+        });
+
+        itemPriceLabel.textContent = isService
+            ? 'Harga layanan'
+            : 'Harga sewa per 3 hari';
+        itemPriceSuffix.textContent = isService
+            ? (pricingTypeInput.value === 'per_session' ? '/sesi' : '/orang')
+            : '/3 hari';
+    }
+
+    itemTypeInput.addEventListener('change', toggleServiceConfig);
+    pricingTypeInput.addEventListener('change', toggleServiceConfig);
+    toggleServiceConfig();
+});
+</script>
 @endsection

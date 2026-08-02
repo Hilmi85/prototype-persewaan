@@ -6,6 +6,8 @@ use App\Models\Item;
 use App\Models\ItemVariant;
 use App\Models\StockMovement;
 use App\Services\RentalAvailabilityService;
+use App\Support\AdminTable;
+use App\Support\ItemOptions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -14,15 +16,21 @@ use Illuminate\Validation\ValidationException;
 
 class ItemVariantController extends Controller
 {
-    public function index(RentalAvailabilityService $availabilityService)
-    {
+    public function index(
+        Request $request,
+        RentalAvailabilityService $availabilityService
+    ) {
         $today = now()->toDateString();
+        $search = AdminTable::search($request);
+        $status = $request->query('is_active');
+        $stockStatus = $request->query('stock_status');
 
-        $variants = ItemVariant::with('item.category')
-            ->latest()
+        $summaryVariants = ItemVariant::with('item.category')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->get();
 
-        $variants->each(function (ItemVariant $variant) use ($availabilityService, $today) {
+        $summaryVariants->each(function (ItemVariant $variant) use ($availabilityService, $today) {
             $baseStock = max(0, min((int) $variant->stock, (int) $variant->available_stock));
             $reservedToday = $availabilityService->reservedQuantity($variant, $today, $today);
 
@@ -31,18 +39,86 @@ class ItemVariantController extends Controller
         });
 
         $stockSummary = [
-            'total_variants' => $variants->count(),
-            'active_variants' => $variants->where('is_active', true)->count(),
-            'total_stock' => (int) $variants->sum('stock'),
-            'available_stock' => (int) $variants->sum(fn ($variant) => min((int) $variant->stock, (int) $variant->available_stock)),
-            'reserved_today_stock' => (int) $variants->sum('reserved_today'),
-            'available_today_stock' => (int) $variants->sum('effective_available_today'),
-            'held_stock' => (int) $variants->sum(fn ($variant) => max(0, (int) $variant->stock - (int) $variant->available_stock)),
-            'empty_stock' => $variants->filter(fn ($variant) => (int) $variant->effective_available_today <= 0)->count(),
+            'total_variants' => $summaryVariants->count(),
+            'active_variants' => $summaryVariants->where('is_active', true)->count(),
+            'total_stock' => (int) $summaryVariants->sum('stock'),
+            'available_stock' => (int) $summaryVariants->sum(fn ($variant) => min((int) $variant->stock, (int) $variant->available_stock)),
+            'reserved_today_stock' => (int) $summaryVariants->sum('reserved_today'),
+            'available_today_stock' => (int) $summaryVariants->sum('effective_available_today'),
+            'held_stock' => (int) $summaryVariants->sum(fn ($variant) => max(0, (int) $variant->stock - (int) $variant->available_stock)),
+            'empty_stock' => $summaryVariants->filter(fn ($variant) => (int) $variant->effective_available_today <= 0)->count(),
         ];
 
+        $variants = ItemVariant::query()
+            ->with('item.category')
+            ->when(
+                $search,
+                function ($query, string $search): void {
+                    $query->where(
+                        function ($query) use ($search): void {
+                            $query
+                                ->where('sku_code', 'like', "%{$search}%")
+                                ->orWhere('size', 'like', "%{$search}%")
+                                ->orWhere('color', 'like', "%{$search}%")
+                                ->orWhereHas(
+                                    'item',
+                                    fn ($itemQuery) => $itemQuery
+                                        ->where('name', 'like', "%{$search}%")
+                                );
+                        }
+                    );
+                }
+            )
+            ->when(
+                in_array($status, ['0', '1'], true),
+                fn ($query) => $query->where(
+                    'is_active',
+                    (bool) (int) $status
+                )
+            )
+            ->when(
+                $stockStatus === 'available',
+                fn ($query) => $query->where(
+                    'available_stock',
+                    '>',
+                    0
+                )
+            )
+            ->when(
+                $stockStatus === 'empty',
+                fn ($query) => $query->where(
+                    'available_stock',
+                    '<=',
+                    0
+                )
+            )
+            ->when(
+                $stockStatus === 'held',
+                fn ($query) => $query->whereColumn(
+                    'available_stock',
+                    '<',
+                    'stock'
+                )
+            )
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate(
+                AdminTable::perPage($request)
+            )
+            ->withQueryString();
+
+        $variants->getCollection()
+            ->each(function (ItemVariant $variant) use ($availabilityService, $today) {
+                $baseStock = max(0, min((int) $variant->stock, (int) $variant->available_stock));
+                $reservedToday = $availabilityService->reservedQuantity($variant, $today, $today);
+
+                $variant->reserved_today = $reservedToday;
+                $variant->effective_available_today = max(0, $baseStock - $reservedToday);
+            });
+
         $latestMovements = StockMovement::with(['itemVariant.item', 'user', 'order', 'rentalBooking'])
-            ->latest()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->take(8)
             ->get();
 
@@ -90,8 +166,11 @@ class ItemVariantController extends Controller
             ->when($filters['date_to'] ?? null, function ($query, $date) {
                 $query->whereDate('created_at', '<=', $date);
             })
-            ->latest()
-            ->paginate(15)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate(
+                AdminTable::perPage($request)
+            )
             ->withQueryString();
 
         return view('admin.item-variant.stock-history', compact('movements', 'filters'));
@@ -256,7 +335,7 @@ class ItemVariantController extends Controller
             if ($action === 'reduce') {
                 if ($quantity > $availableBefore) {
                     throw ValidationException::withMessages([
-                        'quantity' => 'Stok yang dikurangi tidak boleh melebihi stok siap sewa. Stok siap sewa saat ini: ' . $availableBefore . '.',
+                        'quantity' => 'Stok yang dikurangi tidak boleh melebihi stok siap sewa. Stok siap sewa saat ini: '.$availableBefore.'.',
                     ]);
                 }
 
@@ -269,7 +348,7 @@ class ItemVariantController extends Controller
 
                 if ($quantity < $minimumTotal) {
                     throw ValidationException::withMessages([
-                        'quantity' => 'Stok total minimal ' . $minimumTotal . ' karena ada ' . $heldStock . ' stok ditahan/tidak siap sewa dan ' . $reservedToday . ' stok sedang dibooking hari ini.',
+                        'quantity' => 'Stok total minimal '.$minimumTotal.' karena ada '.$heldStock.' stok ditahan/tidak siap sewa dan '.$reservedToday.' stok sedang dibooking hari ini.',
                     ]);
                 }
 
@@ -280,13 +359,13 @@ class ItemVariantController extends Controller
             if ($action === 'set_available') {
                 if ($quantity > $stockBefore) {
                     throw ValidationException::withMessages([
-                        'quantity' => 'Stok siap sewa tidak boleh lebih besar dari stok total. Stok total saat ini: ' . $stockBefore . '.',
+                        'quantity' => 'Stok siap sewa tidak boleh lebih besar dari stok total. Stok total saat ini: '.$stockBefore.'.',
                     ]);
                 }
 
                 if ($quantity < $reservedToday) {
                     throw ValidationException::withMessages([
-                        'quantity' => 'Stok siap sewa minimal ' . $reservedToday . ' karena ada booking aktif hari ini.',
+                        'quantity' => 'Stok siap sewa minimal '.$reservedToday.' karena ada booking aktif hari ini.',
                     ]);
                 }
 
@@ -295,7 +374,7 @@ class ItemVariantController extends Controller
 
             if ($newAvailable < $reservedToday) {
                 throw ValidationException::withMessages([
-                    'quantity' => 'Perubahan stok tidak valid karena stok siap sewa akan lebih kecil dari booking aktif hari ini (' . $reservedToday . ').',
+                    'quantity' => 'Perubahan stok tidak valid karena stok siap sewa akan lebih kecil dari booking aktif hari ini ('.$reservedToday.').',
                 ]);
             }
 
@@ -362,6 +441,16 @@ class ItemVariantController extends Controller
                     $query->orWhere('id', $currentItemId);
                 }
             })
+            ->where(function ($query) use ($currentItemId) {
+                $query->whereNotIn(
+                    'item_type',
+                    ItemOptions::serviceDatabaseValues()
+                );
+
+                if ($currentItemId) {
+                    $query->orWhere('id', $currentItemId);
+                }
+            })
             ->orderBy('name')
             ->get();
     }
@@ -399,7 +488,7 @@ class ItemVariantController extends Controller
                 ->when($ignoreId, fn ($query) => $query->where('id', '!=', $ignoreId))
                 ->exists()
         ) {
-            $sku = $base . '-' . $counter;
+            $sku = $base.'-'.$counter;
             $counter++;
         }
 

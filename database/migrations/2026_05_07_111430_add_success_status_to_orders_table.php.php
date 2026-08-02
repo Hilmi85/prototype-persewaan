@@ -7,6 +7,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (! in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true)) {
+            return;
+        }
+
         DB::statement("
             ALTER TABLE orders
             MODIFY status ENUM(
@@ -23,6 +27,10 @@ return new class extends Migration
 
     public function down(): void
     {
+        if (! in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true)) {
+            return;
+        }
+
         DB::table('orders')
             ->where('status', 'success')
             ->update(['status' => 'completed']);

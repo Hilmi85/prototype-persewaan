@@ -2,9 +2,9 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 
 class Item extends Model
 {
@@ -14,6 +14,9 @@ class Item extends Model
         'name',
         'description',
         'price',
+        'service_pricing_type',
+        'service_duration_minutes',
+        'service_slot_capacity',
         'category_id',
         'item_type',
         'adat_category',
@@ -24,6 +27,8 @@ class Item extends Model
 
     protected $casts = [
         'price' => 'decimal:2',
+        'service_duration_minutes' => 'integer',
+        'service_slot_capacity' => 'integer',
         'is_active' => 'boolean',
         'deleted_at' => 'datetime',
     ];
@@ -46,5 +51,10 @@ class Item extends Model
     public function bundleItems()
     {
         return $this->hasMany(BundleItem::class);
+    }
+
+    public function serviceAppointments()
+    {
+        return $this->hasMany(ServiceAppointment::class);
     }
 }

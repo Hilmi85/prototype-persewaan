@@ -24,6 +24,14 @@
             </header>
 
             <main>
+                @if(session('session_expired'))
+                    <div class="alert alert-warning alert-dismissible fade show" role="alert">
+                        <i class="bi bi-clock-history me-1"></i>
+                        {{ session('session_expired') }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+                    </div>
+                @endif
+
                 @yield('content')
             </main>
 

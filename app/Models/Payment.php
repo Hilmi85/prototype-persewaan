@@ -12,6 +12,7 @@ class Payment extends Model
     protected $fillable = [
         'order_id',
         'payment_code',
+        'idempotency_key',
         'method',
         'gateway_ref',
         'transaction_ref',
@@ -24,6 +25,7 @@ class Payment extends Model
         'redirect_url',
         'response_payload',
         'notification_payload',
+        'last_notification_hash',
         'midtrans_status',
         'fraud_status',
         'payment_type',
@@ -55,5 +57,10 @@ class Payment extends Model
     public function getIsCashAttribute(): bool
     {
         return $this->method === 'tunai';
+    }
+
+    public function events()
+    {
+        return $this->hasMany(PaymentEvent::class);
     }
 }

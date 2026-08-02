@@ -41,7 +41,7 @@
     <div class="row">
         <div class="col-md-6 mb-3">
             <label class="form-label">Order <span class="text-danger">*</span></label>
-            <select name="order_id" class="form-select" required>
+            <select name="order_id" class="form-select" required @disabled($payment->method === 'qris')>
                 @foreach($orders as $order)
                     <option value="{{ $order->id }}" {{ old('order_id', $payment->order_id) == $order->id ? 'selected' : '' }}>
                         {{ $order->order_code }} - {{ $order->user->fullname ?? '-' }} - Rp{{ number_format($order->grand_total, 0, ',', '.') }}
@@ -52,25 +52,26 @@
 
         <div class="col-md-6 mb-3">
             <label class="form-label">Kode Payment</label>
-            <input type="text" name="payment_code" class="form-control" value="{{ old('payment_code', $payment->payment_code) }}">
+            <input type="text" name="payment_code" class="form-control" value="{{ old('payment_code', $payment->payment_code) }}" @readonly($payment->method === 'qris')>
         </div>
 
         <div class="col-md-4 mb-3">
             <label class="form-label">Metode <span class="text-danger">*</span></label>
             <select name="method" class="form-select" required>
                 <option value="tunai" {{ old('method', $payment->method) == 'tunai' ? 'selected' : '' }}>Tunai / Cash</option>
-                <option value="qris" {{ old('method', $payment->method) == 'qris' ? 'selected' : '' }}>QRIS Midtrans</option>
+                @if($payment->method === 'qris')<option value="qris" selected>QRIS Midtrans</option>@endif
             </select>
         </div>
 
         <div class="col-md-4 mb-3">
             <label class="form-label">Jumlah <span class="text-danger">*</span></label>
-            <input type="number" name="amount" class="form-control" min="0" value="{{ old('amount', $payment->amount) }}" required>
+            <input type="number" name="amount" class="form-control" min="0" value="{{ old('amount', $payment->amount) }}" readonly>
+            <small class="text-muted">Nominal snapshot order tidak dapat diedit.</small>
         </div>
 
         <div class="col-md-4 mb-3">
             <label class="form-label">Status <span class="text-danger">*</span></label>
-            <select name="payment_status" class="form-select" required>
+            <select name="payment_status" class="form-select" required @disabled($payment->method === 'qris')>
                 <option value="pending" {{ old('payment_status', $payment->payment_status) == 'pending' ? 'selected' : '' }}>Pending</option>
                 <option value="paid" {{ old('payment_status', $payment->payment_status) == 'paid' ? 'selected' : '' }}>Paid</option>
                 <option value="failed" {{ old('payment_status', $payment->payment_status) == 'failed' ? 'selected' : '' }}>Failed</option>
@@ -114,7 +115,9 @@
     @endif
 
     <div class="d-flex gap-2">
-        <button type="submit" class="btn btn-primary">Update</button>
+        @if($payment->method !== 'qris')
+            <button type="submit" class="btn btn-primary">Update Pembayaran Manual</button>
+        @endif
         <a href="{{ route('payments.index') }}" class="btn btn-light-secondary">Batal</a>
     </div>
 </form>

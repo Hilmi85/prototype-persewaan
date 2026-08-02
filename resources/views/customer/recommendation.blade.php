@@ -7,54 +7,25 @@
     /**
      * Pilihan utama diterima dari:
      * RuleBasedRecommendationService::formOptions()
-     *
-     * Nilai default hanya digunakan sebagai pengaman
-     * apabila data dari controller belum tersedia.
+     * View tidak memiliki daftar enum sendiri agar admin, customer,
+     * request validation, dan rule engine selalu memakai sumber yang sama.
      */
-    $jenisAcaraList = collect(
-        $jenisAcaraOptions ?? [
-            'Pernikahan',
-            'Lamaran',
-            'Wisuda',
-            'Photoshoot',
-            'Acara Adat',
-        ]
-    )
+    $jenisAcaraList = collect($jenisAcaraOptions ?? [])
         ->filter()
         ->unique()
         ->values();
 
-    $kategoriAdatList = collect(
-        $kategoriAdatOptions ?? [
-            'Jawa',
-            'Sunda',
-            'Bali',
-            'Minang',
-            'Modern',
-        ]
-    )
+    $kategoriAdatList = collect($kategoriAdatOptions ?? [])
         ->filter()
         ->unique()
         ->values();
 
-    $genderList = collect(
-        $genderOptions ?? [
-            'Laki-laki',
-            'Perempuan',
-            'Unisex',
-        ]
-    )
+    $genderList = collect($genderOptions ?? [])
         ->filter()
         ->unique()
         ->values();
 
-    $budgetList = collect(
-        $budgetOptions ?? [
-            'Rendah',
-            'Sedang',
-            'Tinggi',
-        ]
-    )
+    $budgetList = collect($budgetOptions ?? [])
         ->filter()
         ->unique()
         ->values();
@@ -117,9 +88,9 @@
                     </h1>
 
                     <p class="hero-copy text-white-soft mb-4">
-                        Pilih lima kriteria utama. Sistem akan mencocokkannya
-                        dengan aturan aktif yang telah ditentukan oleh
-                        pengelola Quin Salon.
+                        Isi kelima kriteria rekomendasi. Sistem akan
+                        mencocokkannya dengan rule aktif sesuai urutan
+                        prioritas, kemudian menampilkan paket dari database.
                     </p>
 
                     {{-- <div class="d-flex flex-wrap gap-2 mb-5">
@@ -156,7 +127,7 @@
                                 </div>
 
                                 <small class="text-white-muted">
-                                    Kriteria utama
+                                    Input rule utama
                                 </small>
                             </div>
                         </div>
@@ -210,8 +181,9 @@
                                 </h6>
 
                                 <p class="text-soft small mb-0">
-                                    Sistem membaca jenis acara, kategori adat,
-                                    gender, kebutuhan rias, dan budget.
+                                    Adat dibaca untuk Pernikahan, sedangkan
+                                    gender dibaca untuk Wisuda. Kebutuhan rias
+                                    dipakai pada kedua rule tersebut.
                                 </p>
                             </div>
                         </div>
@@ -429,7 +401,7 @@
                                     </h6>
 
                                     <p class="text-soft small mb-0">
-                                        Pilih kategori rendah, sedang, atau
+                                        Pilih kategori rendah, menengah, atau
                                         tinggi sesuai kemampuan anggaran.
                                     </p>
                                 </div>
@@ -442,9 +414,9 @@
                                     Catatan:
                                 </strong>
 
-                                Ukuran pakaian belum dipilih pada tahap ini.
-                                Ukuran dan varian diperiksa setelah paket
-                                rekomendasi ditampilkan.
+                                Tanggal sewa, jumlah, identitas, alamat,
+                                catatan, serta varian dipilih setelah paket
+                                rekomendasi ditampilkan pada tahap checkout.
                             </div>
                         </div>
                     </div>
@@ -465,8 +437,9 @@
                                 </h2>
 
                                 <p class="text-soft mb-0">
-                                    Semua pilihan wajib diisi sebelum sistem
-                                    menjalankan proses rekomendasi.
+                                    Form ini hanya menggunakan lima input rule.
+                                    Kelimanya wajib diisi sebelum rekomendasi
+                                    diproses.
                                 </p>
                             </div>
 
@@ -523,7 +496,10 @@
                                     </small>
                                 </div>
 
-                                <div class="col-md-6">
+                                <div
+                                    class="col-md-6"
+                                    id="kategoriAdatGroup"
+                                >
                                     <label
                                         for="kategori_adat"
                                         class="form-label fw-bold text-brand-dark"
@@ -559,11 +535,15 @@
                                     @enderror
 
                                     <small class="text-soft d-block mt-2">
-                                        Pilih adat atau gaya busana yang diinginkan.
+                                        Kondisi ini digunakan pada rule
+                                        Pernikahan, termasuk pemeriksaan adat Jawa.
                                     </small>
                                 </div>
 
-                                <div class="col-md-4">
+                                <div
+                                    class="col-md-4"
+                                    id="genderGroup"
+                                >
                                     <label
                                         for="gender"
                                         class="form-label fw-bold text-brand-dark"
@@ -597,9 +577,16 @@
                                             {{ $message }}
                                         </div>
                                     @enderror
+
+                                    <small class="text-soft d-block mt-2">
+                                        Gender digunakan pada rule Wisuda.
+                                    </small>
                                 </div>
 
-                                <div class="col-md-4">
+                                <div
+                                    class="col-md-4"
+                                    id="butuhRiasGroup"
+                                >
                                     <label
                                         for="butuh_rias"
                                         class="form-label fw-bold text-brand-dark"
@@ -638,6 +625,11 @@
                                             {{ $message }}
                                         </div>
                                     @enderror
+
+                                    <small class="text-soft d-block mt-2">
+                                        Kebutuhan rias digunakan pada rule
+                                        Pernikahan dan Wisuda.
+                                    </small>
                                 </div>
 
                                 <div class="col-md-4">
@@ -752,7 +744,8 @@
                                 </h6>
 
                                 <p class="text-soft small mb-0">
-                                    Customer hanya memilih lima kriteria utama.
+                                    Customer mengisi tepat lima kriteria
+                                    rekomendasi dalam satu form.
                                 </p>
                             </div>
                         </div>
@@ -855,7 +848,7 @@ document.addEventListener('DOMContentLoaded', function () {
             adat: selectedText(kategoriAdat),
             gender: selectedText(gender),
             rias: selectedText(butuhRias),
-            budget: selectedText(budget)
+            budget: selectedText(budget),
         };
 
         const completed = Object.values(values)
@@ -930,7 +923,9 @@ document.addEventListener('DOMContentLoaded', function () {
         if (element) {
             element.addEventListener(
                 'change',
-                updatePreview
+                function () {
+                    updatePreview();
+                }
             );
         }
     });
@@ -940,7 +935,9 @@ document.addEventListener('DOMContentLoaded', function () {
             'click',
             function () {
                 window.setTimeout(
-                    updatePreview,
+                    function () {
+                        updatePreview();
+                    },
                     0
                 );
             }

@@ -10,6 +10,12 @@
     $rentalEndValue = old('rental_end', $rentalDates['rental_end'] ?? '');
     $warningMessage = $warning ?? session('warning');
     $todayDate = now()->toDateString();
+    $hasRentalItems = $hasRentalItems ?? $cartCollection->contains(
+        fn ($cartItem) => !($cartItem['is_service'] ?? false)
+    );
+    $hasServiceItems = $hasServiceItems ?? $cartCollection->contains(
+        fn ($cartItem) => (bool) ($cartItem['is_service'] ?? false)
+    );
 
     $totalQuantity = $cartCollection->sum(function ($cartItem) {
         return max(1, (int) ($cartItem['quantity'] ?? 1));
@@ -40,7 +46,7 @@
                     </h1>
 
                     <p class="hero-copy text-white-soft mb-4">
-                        Pastikan item, varian, jumlah, dan tanggal sewa sudah sesuai sebelum pesanan dibuat.
+                        Pastikan item, jumlah, serta jadwal sewa atau jasa rias sudah sesuai sebelum pesanan dibuat.
                     </p>
 
                     <div class="d-flex flex-wrap gap-2 mb-5">
@@ -49,7 +55,7 @@
                         </a>
 
                         <a href="{{ route('catalog') }}" class="btn btn-ghost-light rounded-pill px-4 py-3">
-                            <i class="fa fa-shirt me-2"></i>Tambah Baju Adat
+                            <i class="fa fa-shirt me-2"></i>Tambah Pakaian
                         </a>
 
                         <a href="{{ route('accessories.index') }}" class="btn btn-ghost-light rounded-pill px-4 py-3">
@@ -83,9 +89,9 @@
                         <div class="col-12 col-md-4">
                             <div class="qs-glass rounded-brand p-3 h-100">
                                 <div class="h2 fw-bold text-white mb-1">
-                                    <span data-count-to="{{ $rentalDates ? 1 : 0 }}">0</span>
+                                    <span data-count-to="{{ ($rentalDates || $hasServiceItems) ? 1 : 0 }}">0</span>
                                 </div>
-                                <small class="text-white-muted">Jadwal sewa</small>
+                                <small class="text-white-muted">Jadwal pesanan</small>
                             </div>
                         </div>
                     </div>
@@ -121,14 +127,16 @@
                         </div>
 
                         <div class="d-flex justify-content-between gap-3 py-3">
-                            <span class="text-soft">Tanggal sewa</span>
-                            <strong class="{{ $rentalDates ? 'text-success' : 'text-warning' }}">
-                                {{ $rentalDates ? 'Sudah dipilih' : 'Belum dipilih' }}
+                            <span class="text-soft">
+                                {{ $hasRentalItems ? 'Tanggal sewa' : 'Jadwal jasa rias' }}
+                            </span>
+                            <strong class="{{ (!$hasRentalItems || $rentalDates) ? 'text-success' : 'text-warning' }}">
+                                {{ (!$hasRentalItems || $rentalDates) ? 'Sudah dipilih' : 'Belum dipilih' }}
                             </strong>
                         </div>
 
                         @if($cartCollection->count())
-                            @if($rentalDates)
+                            @if(! $hasRentalItems || $rentalDates)
                                 <a href="{{ route('checkout.cart.show') }}" class="btn btn-brand rounded-pill w-100 py-3 mt-3">
                                     <i class="fa fa-credit-card me-2"></i>Lanjut Checkout
                                 </a>
@@ -219,19 +227,10 @@
                                         $maxQuantity = $cartItem['max_quantity'] ?? null;
                                         $itemImage = $item->img ? asset('img_item_upload/' . $item->img) : asset('img_item_upload/default.jpg');
 
-                                        $typeLabel = match ($item->item_type ?? null) {
-                                            'baju_adat' => 'Baju Adat',
-                                            'aksesoris' => 'Aksesoris',
-                                            'jasa_rias' => 'Jasa Rias',
-                                            default => 'Item',
-                                        };
-
-                                        $typeIcon = match ($item->item_type ?? null) {
-                                            'baju_adat' => 'fa-shirt',
-                                            'aksesoris' => 'fa-crown',
-                                            'jasa_rias' => 'fa-wand-magic-sparkles',
-                                            default => 'fa-box',
-                                        };
+                                        $typeLabel = \App\Support\ItemOptions::label($item->item_type);
+                                        $typeIcon = \App\Support\ItemOptions::icon($item->item_type);
+                                        $isService = (bool) ($cartItem['is_service'] ?? false);
+                                        $pricingType = $cartItem['pricing_type'] ?? null;
                                     @endphp
 
                                     <div class="cart-item-card rounded-brand border-cream bg-white p-3 p-md-4">
@@ -251,7 +250,19 @@
                                                         <i class="fa {{ $typeIcon }} me-1"></i>{{ $typeLabel }}
                                                     </span>
 
-                                                    @if($variant)
+                                                    @if($isService)
+                                                        Jadwal:
+                                                        {{ $formatDate($cartItem['service_date'] ?? null) }}
+                                                        pukul {{ $cartItem['service_time'] ?? '-' }}
+                                                        <span class="d-block">
+                                                            {{ \App\Support\MakeupServiceOptions::locationLabel($cartItem['service_location_type'] ?? null) }}
+                                                        </span>
+                                                        @if(!empty($cartItem['service_location_address']))
+                                                            <span class="d-block">
+                                                                {{ $cartItem['service_location_address'] }}
+                                                            </span>
+                                                        @endif
+                                                    @elseif($variant)
                                                         <span class="catalog-chip catalog-chip-primary">
                                                             Varian
                                                         </span>
@@ -278,7 +289,9 @@
                                                 </div>
 
                                                 <div class="text-soft small mt-1">
-                                                    Harga satuan:
+                                                    {{ $isService
+                                                        ? \App\Support\MakeupServiceOptions::pricingLabel($pricingType)
+                                                        : 'Harga sewa per 3 hari' }}:
                                                     <strong class="text-brand-dark">
                                                         {{ $formatPrice($cartItem['price'] ?? 0) }}
                                                     </strong>
@@ -292,7 +305,7 @@
                                                     @csrf
 
                                                     <label class="form-label small fw-semibold text-brand-dark">
-                                                        Quantity
+                                                        {{ $isService ? 'Jumlah Orang' : 'Quantity' }}
                                                     </label>
 
                                                     <div class="input-group">
@@ -317,7 +330,7 @@
 
                                                     <small class="cart-qty-status text-soft d-block mt-2">
                                                         @if($maxQuantity)
-                                                            Maks. {{ $maxQuantity }} tersedia
+                                                            Maks. {{ $maxQuantity }} {{ $isService ? 'orang pada slot ini' : 'tersedia' }}
                                                         @else
                                                             Qty siap diperbarui
                                                         @endif
@@ -328,6 +341,24 @@
                                             <div class="col-md-2 text-md-end">
                                                 <div class="fw-bold text-brand mb-3">
                                                     {{ $formatPrice($cartItem['total_price'] ?? 0) }}
+                                                    <small class="text-soft fw-normal d-block mt-1">
+                                                        @if($isService)
+                                                            @if($pricingType === \App\Support\MakeupServiceOptions::PRICING_PER_SESSION)
+                                                                1 sesi untuk {{ $quantity }} orang
+                                                            @else
+                                                                {{ $formatPrice($cartItem['price'] ?? 0) }}
+                                                                × {{ $quantity }} orang
+                                                            @endif
+                                                        @else
+                                                            {{ $formatPrice($cartItem['price'] ?? 0) }}
+                                                            × {{ $quantity }}
+                                                            × {{ $cartItem['rental_periods'] ?? 1 }} periode
+                                                            <span class="d-block">
+                                                                {{ $cartItem['rental_days'] ?? 1 }} hari sewa;
+                                                                maksimal 3 hari per periode
+                                                            </span>
+                                                        @endif
+                                                    </small>
                                                 </div>
 
                                                 <form action="{{ route('cart.remove', $cartItem['key']) }}"
@@ -367,6 +398,7 @@
                 </div>
 
                 <div class="col-lg-4">
+                    @if($hasRentalItems)
                     <div id="tanggal-sewa" class="card border-0 rounded-brand shadow-brand-lg mb-4 qs-reveal">
                         <div class="card-body p-4">
                             <span class="badge badge-soft-brand rounded-pill px-3 py-2 mb-3">
@@ -432,6 +464,21 @@
                             </form>
                         </div>
                     </div>
+                    @elseif($hasServiceItems)
+                        <div class="card border-0 rounded-brand shadow-brand-lg mb-4 qs-reveal">
+                            <div class="card-body p-4">
+                                <span class="badge badge-soft-brand rounded-pill px-3 py-2 mb-3">
+                                    Jadwal Jasa Rias
+                                </span>
+                                <h4 class="fw-bold text-brand-dark mb-2">
+                                    Tidak Memerlukan Rentang Sewa
+                                </h4>
+                                <p class="text-soft mb-0">
+                                    Jadwal tanggal dan jam rias tersimpan pada masing-masing layanan di keranjang.
+                                </p>
+                            </div>
+                        </div>
+                    @endif
 
                     <div class="card border-0 rounded-brand shadow-brand-lg mb-4 qs-reveal">
                         <div class="card-body p-4">
@@ -468,7 +515,7 @@
                             </div>
 
                             <div class="d-grid gap-2">
-                                @if($rentalDates)
+                                @if(! $hasRentalItems || $rentalDates)
                                     <a href="{{ route('checkout.cart.show') }}" class="btn btn-brand rounded-pill py-3">
                                         <i class="fa fa-credit-card me-2"></i>Lanjut Checkout
                                     </a>
@@ -480,7 +527,9 @@
                             </div>
 
                             <small class="text-soft d-block mt-3">
-                                Sistem akan mengecek ulang stok berdasarkan tanggal sewa saat checkout dibuat.
+                                Sistem mengecek ulang
+                                {{ $hasRentalItems ? 'stok berdasarkan tanggal sewa' : 'kapasitas slot jasa rias' }}
+                                saat checkout dibuat.
                             </small>
                         </div>
                     </div>
@@ -492,8 +541,10 @@
                             </span>
 
                             <ol class="text-soft mb-0 ps-3">
-                                <li>Periksa item dan varian.</li>
-                                <li>Pastikan tanggal sewa sudah benar.</li>
+                                <li>Periksa item, layanan, dan varian.</li>
+                                <li>
+                                    Pastikan {{ $hasRentalItems ? 'tanggal sewa barang' : 'tanggal serta jam jasa rias' }} sudah benar.
+                                </li>
                                 <li>Ubah jumlah jika diperlukan.</li>
                                 <li>Lanjut checkout dan pilih pembayaran.</li>
                             </ol>

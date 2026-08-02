@@ -100,7 +100,7 @@
                 <option value="">Pilih Gender</option>
                 <option value="Laki-laki" {{ old('gender', $rentalBooking->gender) == 'Laki-laki' ? 'selected' : '' }}>Laki-laki</option>
                 <option value="Perempuan" {{ old('gender', $rentalBooking->gender) == 'Perempuan' ? 'selected' : '' }}>Perempuan</option>
-                <option value="Unisex" {{ old('gender', $rentalBooking->gender) == 'Unisex' ? 'selected' : '' }}>Unisex</option>
+                <option value="Tidak Ditentukan" {{ old('gender', $rentalBooking->gender) == 'Tidak Ditentukan' ? 'selected' : '' }}>Tidak Ditentukan</option>
             </select>
         </div>
 

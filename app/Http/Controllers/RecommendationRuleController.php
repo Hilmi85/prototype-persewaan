@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Bundle;
 use App\Models\RecommendationRule;
 use App\Services\RuleBasedRecommendationService;
+use App\Support\AdminTable;
+use App\Support\RentalOptions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
@@ -32,52 +34,124 @@ class RecommendationRuleController extends Controller
 
     public function __construct(
         private readonly RuleBasedRecommendationService $recommendationService
-    ) {
-    }
+    ) {}
 
     /**
      * Menampilkan seluruh basis pengetahuan.
      */
-    public function index(): View
-    {
+    public function index(
+        Request $request
+    ): View {
+        $search = AdminTable::search($request);
+        $status = $request->query('is_active');
+        $bundleId = $request->integer('bundle_id');
+
         $rules = RecommendationRule::query()
             ->with('bundle')
-            ->orderByDesc('is_active')
-            ->orderBy('priority')
-            ->orderBy('id')
-            ->get();
+            ->when(
+                $search,
+                function (
+                    Builder $query,
+                    string $search
+                ): void {
+                    $query->where(
+                        function (
+                            Builder $query
+                        ) use ($search): void {
+                            $query
+                                ->where(
+                                    'rule_code',
+                                    'like',
+                                    "%{$search}%"
+                                )
+                                ->orWhere(
+                                    'rule_name',
+                                    'like',
+                                    "%{$search}%"
+                                )
+                                ->orWhere(
+                                    'jenis_acara',
+                                    'like',
+                                    "%{$search}%"
+                                )
+                                ->orWhere(
+                                    'kategori_adat',
+                                    'like',
+                                    "%{$search}%"
+                                )
+                                ->orWhere(
+                                    'gender',
+                                    'like',
+                                    "%{$search}%"
+                                )
+                                ->orWhere(
+                                    'budget',
+                                    'like',
+                                    "%{$search}%"
+                                )
+                                ->orWhereHas(
+                                    'bundle',
+                                    fn (Builder $bundleQuery) => $bundleQuery->where(
+                                        'bundle_name',
+                                        'like',
+                                        "%{$search}%"
+                                    )
+                                );
+                        }
+                    );
+                }
+            )
+            ->when(
+                in_array($status, ['0', '1'], true),
+                fn (Builder $query) => $query->where(
+                    'is_active',
+                    (bool) (int) $status
+                )
+            )
+            ->when(
+                $bundleId > 0,
+                fn (Builder $query) => $query->where(
+                    'bundle_id',
+                    $bundleId
+                )
+            )
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate(
+                AdminTable::perPage($request)
+            )
+            ->withQueryString();
 
         $stats = [
-            'total' => $rules->count(),
+            'total' => RecommendationRule::query()->count(),
 
-            'active' => $rules
-                ->filter(
-                    fn (RecommendationRule $rule): bool =>
-                        (bool) $rule->is_active
-                )
+            'active' => RecommendationRule::query()
+                ->where('is_active', true)
                 ->count(),
 
-            'inactive' => $rules
-                ->filter(
-                    fn (RecommendationRule $rule): bool =>
-                        !(bool) $rule->is_active
-                )
+            'inactive' => RecommendationRule::query()
+                ->where('is_active', false)
                 ->count(),
 
-            'default_active' => $rules
-                ->filter(
-                    fn (RecommendationRule $rule): bool =>
-                        (bool) $rule->is_active
-                        && $this->isStoredDefaultRule($rule)
-                )
+            'default_active' => $this
+                ->activeDefaultRuleQuery()
                 ->count(),
         ];
+
+        $bundleFilters = Bundle::query()
+            ->orderBy('bundle_name')
+            ->get([
+                'id',
+                'bundle_code',
+                'bundle_name',
+            ]);
 
         return view(
             'admin.recommendation-rule.index',
             compact(
                 'rules',
-                'stats'
+                'stats',
+                'bundleFilters'
             )
         );
     }
@@ -190,11 +264,9 @@ class RecommendationRuleController extends Controller
             'admin.recommendation-rule.edit',
             array_merge(
                 [
-                    'recommendationRule' =>
-                        $recommendationRule,
+                    'recommendationRule' => $recommendationRule,
 
-                    'bundles' =>
-                        $bundles,
+                    'bundles' => $bundles,
                 ],
                 $this->getFormOptions()
             )
@@ -260,6 +332,69 @@ class RecommendationRuleController extends Controller
     }
 
     /**
+     * Mengaktifkan kembali rule yang sebelumnya dinonaktifkan.
+     */
+    public function activate(
+        RecommendationRule $recommendationRule
+    ): RedirectResponse {
+        if ((bool) $recommendationRule->is_active) {
+            return redirect()
+                ->route(
+                    'recommendation-rules.index'
+                )
+                ->with(
+                    'success',
+                    'Rule rekomendasi sudah dalam status aktif.'
+                );
+        }
+
+        $payload = $recommendationRule->only([
+            'bundle_id',
+            'jenis_acara',
+            'kategori_adat',
+            'gender',
+            'butuh_rias',
+            'budget',
+            'priority',
+        ]);
+        $payload['is_active'] = true;
+
+        try {
+            $this->validateBusinessRules(
+                $payload,
+                $recommendationRule
+            );
+        } catch (ValidationException $exception) {
+            $message = collect(
+                $exception->errors()
+            )->flatten()->first();
+
+            return redirect()
+                ->route(
+                    'recommendation-rules.index'
+                )
+                ->with(
+                    'error',
+                    $message
+                        ?: 'Rule rekomendasi tidak dapat diaktifkan.'
+                );
+        }
+
+        $recommendationRule->update([
+            'is_active' => true,
+        ]);
+
+        return redirect()
+            ->route(
+                'recommendation-rules.index'
+            )
+            ->with(
+                'success',
+                'Rule rekomendasi berhasil diaktifkan.'
+            );
+    }
+
+    /**
      * Route DELETE hanya menonaktifkan rule.
      *
      * Rule tidak dihapus permanen karena merupakan
@@ -268,7 +403,7 @@ class RecommendationRuleController extends Controller
     public function destroy(
         RecommendationRule $recommendationRule
     ): RedirectResponse {
-        if (!(bool) $recommendationRule->is_active) {
+        if (! (bool) $recommendationRule->is_active) {
             return redirect()
                 ->route(
                     'recommendation-rules.index'
@@ -286,7 +421,7 @@ class RecommendationRuleController extends Controller
             $this->isStoredDefaultRule(
                 $recommendationRule
             )
-            && !$this->hasOtherActiveDefaultRule(
+            && ! $this->hasOtherActiveDefaultRule(
                 $recommendationRule->id
             )
         ) {
@@ -297,9 +432,9 @@ class RecommendationRuleController extends Controller
                 ->with(
                     'error',
                     'Rule default aktif terakhir tidak boleh '
-                    . 'dinonaktifkan. Buat atau aktifkan rule '
-                    . 'default lain yang menuju Paket Custom '
-                    . 'terlebih dahulu.'
+                    .'dinonaktifkan. Buat atau aktifkan rule '
+                    .'default lain yang menuju Paket Custom '
+                    .'terlebih dahulu.'
                 );
         }
 
@@ -314,7 +449,7 @@ class RecommendationRuleController extends Controller
             ->with(
                 'success',
                 'Rule rekomendasi berhasil dinonaktifkan. '
-                . 'Data rule tetap tersimpan di database.'
+                .'Data rule tetap tersimpan di database.'
             );
     }
 
@@ -323,105 +458,7 @@ class RecommendationRuleController extends Controller
      */
     private function getFormOptions(): array
     {
-        $defaults = [
-            'jenisAcaraOptions' => [
-                'Pernikahan',
-                'Lamaran',
-                'Wisuda',
-                'Photoshoot',
-                'Acara Adat',
-            ],
-
-            'kategoriAdatOptions' => [
-                'Jawa',
-                'Sunda',
-                'Bali',
-                'Minang',
-                'Modern',
-            ],
-
-            'genderOptions' => [
-                'Laki-laki',
-                'Perempuan',
-                'Unisex',
-            ],
-
-            'budgetOptions' => [
-                'Rendah',
-                'Sedang',
-                'Tinggi',
-            ],
-        ];
-
-        $serviceOptions =
-            $this->recommendationService
-                ->formOptions();
-
-        if (!is_array($serviceOptions)) {
-            return $defaults;
-        }
-
-        return [
-            'jenisAcaraOptions' =>
-                $this->cleanOptions(
-                    $serviceOptions[
-                        'jenisAcaraOptions'
-                    ]
-                    ?? $defaults[
-                        'jenisAcaraOptions'
-                    ]
-                ),
-
-            'kategoriAdatOptions' =>
-                $this->cleanOptions(
-                    $serviceOptions[
-                        'kategoriAdatOptions'
-                    ]
-                    ?? $defaults[
-                        'kategoriAdatOptions'
-                    ]
-                ),
-
-            'genderOptions' =>
-                $this->cleanOptions(
-                    $serviceOptions[
-                        'genderOptions'
-                    ]
-                    ?? $defaults[
-                        'genderOptions'
-                    ]
-                ),
-
-            'budgetOptions' =>
-                $this->cleanOptions(
-                    $serviceOptions[
-                        'budgetOptions'
-                    ]
-                    ?? $defaults[
-                        'budgetOptions'
-                    ]
-                ),
-        ];
-    }
-
-    private function cleanOptions(
-        array $options
-    ): array {
-        return collect($options)
-            ->map(
-                fn ($value) =>
-                    is_string($value)
-                        ? trim($value)
-                        : $value
-            )
-            ->filter(
-                fn ($value) =>
-                    !is_null($value)
-                    && $value !== ''
-            )
-            ->unique()
-            ->values()
-            ->all();
+        return $this->recommendationService->formOptions();
     }
 
     /**
@@ -460,24 +497,18 @@ class RecommendationRuleController extends Controller
 
                 'jenis_acara' => [
                     'nullable',
-                    'string',
-                    'max:255',
+                    Rule::in($this->getFormOptions()['jenisAcaraOptions']),
                 ],
 
                 'kategori_adat' => [
                     'nullable',
-                    'string',
-                    'max:255',
+                    Rule::in($this->getFormOptions()['kategoriAdatOptions']),
                 ],
 
                 'gender' => [
                     'nullable',
 
-                    Rule::in([
-                        'Laki-laki',
-                        'Perempuan',
-                        'Unisex',
-                    ]),
+                    Rule::in($this->getFormOptions()['genderOptions']),
                 ],
 
                 'butuh_rias' => [
@@ -496,11 +527,7 @@ class RecommendationRuleController extends Controller
                 'budget' => [
                     'nullable',
 
-                    Rule::in([
-                        'Rendah',
-                        'Sedang',
-                        'Tinggi',
-                    ]),
+                    Rule::in($this->getFormOptions()['budgetOptions']),
                 ],
 
                 'priority' => [
@@ -530,47 +557,33 @@ class RecommendationRuleController extends Controller
                 ],
             ],
             [
-                'rule_code.unique' =>
-                    'Kode rule sudah digunakan.',
+                'rule_code.unique' => 'Kode rule sudah digunakan.',
 
-                'rule_name.required' =>
-                    'Nama rule wajib diisi.',
+                'rule_name.required' => 'Nama rule wajib diisi.',
 
-                'bundle_id.required' =>
-                    'Output paket bundling wajib dipilih.',
+                'bundle_id.required' => 'Output paket bundling wajib dipilih.',
 
-                'bundle_id.exists' =>
-                    'Paket bundling yang dipilih tidak ditemukan.',
+                'bundle_id.exists' => 'Paket bundling yang dipilih tidak ditemukan.',
 
-                'gender.in' =>
-                    'Pilihan gender tidak valid.',
+                'gender.in' => 'Pilihan gender tidak valid.',
 
-                'butuh_rias.in' =>
-                    'Pilihan kebutuhan rias tidak valid.',
+                'butuh_rias.in' => 'Pilihan kebutuhan rias tidak valid.',
 
-                'budget.in' =>
-                    'Kategori budget tidak valid.',
+                'budget.in' => 'Kategori budget tidak valid.',
 
-                'priority.required' =>
-                    'Prioritas wajib diisi.',
+                'priority.required' => 'Prioritas wajib diisi.',
 
-                'priority.integer' =>
-                    'Prioritas harus berupa angka bulat.',
+                'priority.integer' => 'Prioritas harus berupa angka bulat.',
 
-                'priority.min' =>
-                    'Prioritas minimal bernilai 1.',
+                'priority.min' => 'Prioritas minimal bernilai 1.',
 
-                'priority.max' =>
-                    'Prioritas maksimal bernilai 999999.',
+                'priority.max' => 'Prioritas maksimal bernilai 999999.',
 
-                'is_active.required' =>
-                    'Status rule wajib dipilih.',
+                'is_active.required' => 'Status rule wajib dipilih.',
 
-                'is_active.in' =>
-                    'Status rule tidak valid.',
+                'is_active.in' => 'Status rule tidak valid.',
 
-                'notes.max' =>
-                    'Catatan maksimal 5000 karakter.',
+                'notes.max' => 'Catatan maksimal 5000 karakter.',
             ]
         );
     }
@@ -587,10 +600,9 @@ class RecommendationRuleController extends Controller
             ?? null
         );
 
-        if (!$bundle) {
+        if (! $bundle) {
             throw ValidationException::withMessages([
-                'bundle_id' =>
-                    'Paket bundling yang dipilih tidak ditemukan.',
+                'bundle_id' => 'Paket bundling yang dipilih tidak ditemukan.',
             ]);
         }
 
@@ -609,12 +621,11 @@ class RecommendationRuleController extends Controller
          */
         if (
             $isActive
-            && !(bool) $bundle->is_active
+            && ! (bool) $bundle->is_active
         ) {
             throw ValidationException::withMessages([
-                'bundle_id' =>
-                    'Rule aktif hanya boleh menggunakan '
-                    . 'paket bundling yang masih aktif.',
+                'bundle_id' => 'Rule aktif hanya boleh menggunakan '
+                    .'paket bundling yang masih aktif.',
             ]);
         }
 
@@ -624,12 +635,11 @@ class RecommendationRuleController extends Controller
          */
         if (
             $isDefaultRule
-            && !(bool) $bundle->is_custom
+            && ! (bool) $bundle->is_custom
         ) {
             throw ValidationException::withMessages([
-                'bundle_id' =>
-                    'Rule tanpa kondisi adalah ELSE/default '
-                    . 'dan wajib menghasilkan Paket Custom.',
+                'bundle_id' => 'Rule tanpa kondisi adalah ELSE/default '
+                    .'dan wajib menghasilkan Paket Custom.',
             ]);
         }
 
@@ -644,19 +654,18 @@ class RecommendationRuleController extends Controller
                 $currentRule
             )
             && (
-                !$isActive
-                || !$isDefaultRule
+                ! $isActive
+                || ! $isDefaultRule
             )
-            && !$this->hasOtherActiveDefaultRule(
+            && ! $this->hasOtherActiveDefaultRule(
                 $currentRule->id
             )
         ) {
             throw ValidationException::withMessages([
-                'is_active' =>
-                    'Rule default aktif terakhir tidak boleh '
-                    . 'dinonaktifkan atau diubah menjadi rule biasa. '
-                    . 'Buat default lain yang menuju Paket Custom '
-                    . 'terlebih dahulu.',
+                'is_active' => 'Rule default aktif terakhir tidak boleh '
+                    .'dinonaktifkan atau diubah menjadi rule biasa. '
+                    .'Buat default lain yang menuju Paket Custom '
+                    .'terlebih dahulu.',
             ]);
         }
 
@@ -682,13 +691,12 @@ class RecommendationRuleController extends Controller
 
         if ($duplicateRule->exists()) {
             throw ValidationException::withMessages([
-                'rule_name' =>
-                    'Rule dengan kondisi dan output paket '
-                    . 'yang sama sudah tersedia.',
+                'rule_name' => 'Rule dengan kondisi dan output paket '
+                    .'yang sama sudah tersedia.',
             ]);
         }
 
-        if (!$isActive) {
+        if (! $isActive) {
             return;
         }
 
@@ -719,10 +727,9 @@ class RecommendationRuleController extends Controller
 
         if ($ambiguousRule->exists()) {
             throw ValidationException::withMessages([
-                'priority' =>
-                    'Terdapat rule aktif dengan kondisi '
-                    . 'dan prioritas yang sama. '
-                    . 'Gunakan prioritas berbeda.',
+                'priority' => 'Terdapat rule aktif dengan kondisi '
+                    .'dan prioritas yang sama. '
+                    .'Gunakan prioritas berbeda.',
             ]);
         }
 
@@ -740,10 +747,9 @@ class RecommendationRuleController extends Controller
 
             if ($defaultRule->exists()) {
                 throw ValidationException::withMessages([
-                    'rule_name' =>
-                        'Hanya boleh terdapat satu rule '
-                        . 'default aktif untuk kondisi '
-                        . 'ELSE/Paket Custom.',
+                    'rule_name' => 'Hanya boleh terdapat satu rule '
+                        .'default aktif untuk kondisi '
+                        .'ELSE/Paket Custom.',
                 ]);
             }
         }
@@ -786,11 +792,42 @@ class RecommendationRuleController extends Controller
                 : $value;
         }
 
-        if (!empty($prepared['rule_code'])) {
+        if (! empty($prepared['rule_code'])) {
             $prepared['rule_code'] =
                 mb_strtoupper(
                     $prepared['rule_code']
                 );
+        }
+
+        $prepared['jenis_acara'] = RentalOptions::canonicalJenisAcara(
+            $prepared['jenis_acara'],
+            true
+        );
+        $prepared['kategori_adat'] = RentalOptions::canonicalKategoriAdat(
+            $prepared['kategori_adat'],
+            true
+        );
+        $prepared['gender'] = RentalOptions::canonicalGender(
+            $prepared['gender'],
+            true
+        );
+        $prepared['budget'] = RentalOptions::canonicalBudget(
+            $prepared['budget'],
+            true
+        );
+        $prepared['butuh_rias'] = RentalOptions::canonicalBoolean(
+            $prepared['butuh_rias'],
+            true
+        );
+
+        if (! RentalOptions::usesKategoriAdat($prepared['jenis_acara'])) {
+            $prepared['kategori_adat'] = null;
+        }
+        if (! RentalOptions::usesGender($prepared['jenis_acara'])) {
+            $prepared['gender'] = null;
+        }
+        if (! RentalOptions::usesButuhRias($prepared['jenis_acara'])) {
+            $prepared['butuh_rias'] = null;
         }
 
         if (
@@ -823,8 +860,7 @@ class RecommendationRuleController extends Controller
         array $payload
     ): void {
         foreach (
-            self::CONDITION_FIELDS
-            as $field
+            self::CONDITION_FIELDS as $field
         ) {
             $value = $payload[$field]
                 ?? null;
@@ -864,8 +900,8 @@ class RecommendationRuleController extends Controller
 
             $query->whereRaw(
                 'LOWER(TRIM(`'
-                . $field
-                . '`)) = ?',
+                .$field
+                .'`)) = ?',
                 [
                     mb_strtolower(
                         trim(
@@ -881,7 +917,7 @@ class RecommendationRuleController extends Controller
         Builder $query,
         ?RecommendationRule $currentRule
     ): void {
-        if (!$currentRule) {
+        if (! $currentRule) {
             return;
         }
 
@@ -979,8 +1015,7 @@ class RecommendationRuleController extends Controller
         array $payload
     ): bool {
         foreach (
-            self::CONDITION_FIELDS
-            as $field
+            self::CONDITION_FIELDS as $field
         ) {
             $value = $payload[$field]
                 ?? null;
@@ -1000,8 +1035,7 @@ class RecommendationRuleController extends Controller
         RecommendationRule $rule
     ): bool {
         foreach (
-            self::CONDITION_FIELDS
-            as $field
+            self::CONDITION_FIELDS as $field
         ) {
             $value = $rule->getAttribute(
                 $field
@@ -1029,10 +1063,9 @@ class RecommendationRuleController extends Controller
             === '23000'
         ) {
             throw ValidationException::withMessages([
-                'rule_code' =>
-                    'Data rule bertabrakan dengan data '
-                    . 'yang sudah tersimpan. Periksa kode, '
-                    . 'kondisi, output bundle, dan prioritas.',
+                'rule_code' => 'Data rule bertabrakan dengan data '
+                    .'yang sudah tersimpan. Periksa kode, '
+                    .'kondisi, output bundle, dan prioritas.',
             ]);
         }
 

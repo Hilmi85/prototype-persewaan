@@ -11,7 +11,7 @@
     <link rel="stylesheet" crossorigin href="{{ asset('assets/admin/compiled/css/app.css') }}">
     <link rel="stylesheet" crossorigin href="{{ asset('assets/admin/compiled/css/app-dark.css') }}">
     <link rel="stylesheet" crossorigin href="{{ asset('assets/admin/compiled/css/iconly.css') }}">
-    <link rel="stylesheet" crossorigin href="{{ asset('assets/admin/compiled/css/admin-responsive.css') }}">
+    <link rel="stylesheet" crossorigin href="{{ asset('assets/admin/css/admin-responsive.css') }}">
 
     @yield('css')
 </head>

@@ -30,7 +30,8 @@
                 </h1>
 
                 <p class="text-white-soft mx-auto mb-4 max-w-760 lh-comfy">
-                    Pilih aksesoris pendukung agar tampilan baju adat lebih lengkap, rapi, dan elegan untuk momen spesial.
+                    Pilih aksesoris pendukung agar pakaian adat maupun
+                    karnaval tampil lebih lengkap, rapi, dan serasi.
                 </p>
 
                 <div class="d-flex justify-content-center flex-wrap gap-2">
@@ -39,7 +40,7 @@
                     </a>
 
                     <a href="{{ route('catalog') }}" class="btn btn-ghost-light rounded-pill px-4 py-3">
-                        <i class="fa fa-shirt me-2"></i>Baju Adat
+                        <i class="fa fa-shirt me-2"></i>Pakaian
                     </a>
 
                     <a href="{{ route('recommendation.index') }}" class="btn btn-cream rounded-pill px-4 py-3">
@@ -250,7 +251,10 @@
 
                                 <div class="bg-cream-soft border-cream rounded-brand p-3 mt-auto mb-3">
                                     <small class="text-soft d-block mb-1">Harga mulai</small>
-                                    <div class="price-text">{{ $formatPrice($finalPrice) }}</div>
+                                    <div class="price-text">
+                                        {{ $formatPrice($finalPrice) }}
+                                        <small>/3 hari</small>
+                                    </div>
                                 </div>
 
                                 <a href="{{ route('catalog.show', $item->id) }}" class="btn btn-brand rounded-pill w-100">

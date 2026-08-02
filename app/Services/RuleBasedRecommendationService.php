@@ -3,16 +3,16 @@
 namespace App\Services;
 
 use App\Models\Bundle;
+use App\Models\RecommendationHistory;
 use App\Models\RecommendationRule;
-use Illuminate\Support\Collection;
+use App\Support\ItemOptions;
+use App\Support\RentalOptions;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class RuleBasedRecommendationService
 {
-    /**
-     * Lima variabel inti sesuai skripsi.
-     * Ukuran tidak dimasukkan ke rule rekomendasi.
-     */
     private const CONDITION_FIELDS = [
         'jenis_acara',
         'kategori_adat',
@@ -21,336 +21,201 @@ class RuleBasedRecommendationService
         'budget',
     ];
 
-    /**
-     * Menyediakan pilihan untuk form customer.
-     *
-     * Pilihan diambil dari bundle aktif dan rule aktif.
-     * Nilai default tetap disediakan agar form tidak kosong.
-     */
+    private const SPECIFIC_FIELDS = [
+        'jenis_acara',
+        'kategori_adat',
+        'gender',
+        'butuh_rias',
+    ];
+
+    public function __construct(
+        private readonly RentalAvailabilityService $availabilityService
+    ) {}
+
     public function formOptions(): array
     {
-        $bundles = Bundle::query()
-            ->where('is_active', true)
-            ->get();
-
-        $rules = RecommendationRule::query()
-            ->active()
-            ->get();
-
         return [
-            'jenisAcaraOptions' => $this->cleanOptions(
-                collect([
-                    'Pernikahan',
-                    'Lamaran',
-                    'Wisuda',
-                    'Photoshoot',
-                    'Acara Adat',
-                ])
-                    ->merge($bundles->pluck('jenis_acara'))
-                    ->merge($rules->pluck('jenis_acara'))
-            ),
-
-            'kategoriAdatOptions' => $this->cleanOptions(
-                collect([
-                    'Jawa',
-                    'Sunda',
-                    'Bali',
-                    'Minang',
-                    'Modern',
-                ])
-                    ->merge($bundles->pluck('kategori_adat'))
-                    ->merge($rules->pluck('kategori_adat'))
-            ),
-
-            'genderOptions' => $this->cleanOptions(
-                collect([
-                    'Laki-laki',
-                    'Perempuan',
-                    'Unisex',
-                ])
-                    ->merge($bundles->pluck('gender'))
-                    ->merge($rules->pluck('gender'))
-            ),
-
-            'budgetOptions' => [
-                'Rendah',
-                'Sedang',
-                'Tinggi',
-            ],
+            'jenisAcaraOptions' => RentalOptions::jenisAcara(),
+            'kategoriAdatOptions' => RentalOptions::kategoriAdat(),
+            'kategoriAdatRelevantEvents' => RentalOptions::kategoriAdatRelevantEvents(),
+            'genderOptions' => RentalOptions::gender(),
+            'genderRelevantEvents' => RentalOptions::genderRelevantEvents(),
+            'butuhRiasRelevantEvents' => RentalOptions::butuhRiasRelevantEvents(),
+            'budgetOptions' => RentalOptions::budget(),
+            'packageCategoryOptions' => RentalOptions::packageCategories(),
         ];
     }
 
-    /**
-     * Menormalkan input customer.
-     */
     public function normalizeCriteria(array $criteria): array
     {
-        return [
-            'jenis_acara' => $this->normalizeLabel(
-                $criteria['jenis_acara'] ?? null
-            ),
-
-            'kategori_adat' => $this->normalizeLabel(
-                $criteria['kategori_adat'] ?? null
-            ),
-
-            'gender' => $this->normalizeGender(
-                $criteria['gender'] ?? null
-            ),
-
-            'butuh_rias' => $this->normalizeBoolean(
-                $criteria['butuh_rias'] ?? null,
-                false
-            ),
-
-            'budget' => $this->normalizeBudget(
-                $criteria['budget'] ?? null
-            ),
-        ];
+        return RentalOptions::normalizeRecommendationInput($criteria);
     }
 
-    /**
-     * Digunakan oleh controller admin pada batch berikutnya.
-     *
-     * Fungsinya agar nilai yang disimpan ke recommendation_rules
-     * mempunyai format yang konsisten.
-     */
     public function normalizeRulePayload(array $payload): array
     {
+        $jenisAcara = RentalOptions::canonicalJenisAcara(
+            $payload['jenis_acara'] ?? null,
+            true
+        );
+        $kategoriAdat = RentalOptions::canonicalKategoriAdat(
+            $payload['kategori_adat'] ?? null,
+            true
+        );
+        $gender = RentalOptions::canonicalGender(
+            $payload['gender'] ?? null,
+            true
+        );
+        $butuhRias = RentalOptions::canonicalBoolean(
+            $payload['butuh_rias'] ?? null,
+            true
+        );
+
+        if (! RentalOptions::usesKategoriAdat($jenisAcara)) {
+            $kategoriAdat = null;
+        }
+        if (! RentalOptions::usesGender($jenisAcara)) {
+            $gender = null;
+        }
+        if (! RentalOptions::usesButuhRias($jenisAcara)) {
+            $butuhRias = null;
+        }
+
         return [
-            'rule_code' => $this->normalizeRuleCode(
+            'rule_code' => ($code = RentalOptions::nullableText(
                 $payload['rule_code'] ?? null
-            ),
-
-            'rule_name' => $this->normalizeLabel(
-                $payload['rule_name'] ?? null
-            ),
-
-            'bundle_id' => isset($payload['bundle_id'])
-                && $payload['bundle_id'] !== ''
-                    ? (int) $payload['bundle_id']
-                    : null,
-
-            'jenis_acara' => $this->normalizeLabel(
-                $payload['jenis_acara'] ?? null
-            ),
-
-            'kategori_adat' => $this->normalizeLabel(
-                $payload['kategori_adat'] ?? null
-            ),
-
-            'gender' => $this->normalizeGender(
-                $payload['gender'] ?? null,
-                true
-            ),
-
-            'butuh_rias' => $this->normalizeBoolean(
-                $payload['butuh_rias'] ?? null,
-                true
-            ),
-
-            'budget' => $this->normalizeBudget(
+            )) ? Str::upper($code) : null,
+            'rule_name' => RentalOptions::nullableText($payload['rule_name'] ?? null),
+            'bundle_id' => filled($payload['bundle_id'] ?? null)
+                ? (int) $payload['bundle_id']
+                : null,
+            'jenis_acara' => $jenisAcara,
+            'kategori_adat' => $kategoriAdat,
+            'gender' => $gender,
+            'butuh_rias' => $butuhRias,
+            'budget' => RentalOptions::canonicalBudget(
                 $payload['budget'] ?? null,
                 true
             ),
-
-            'priority' => isset($payload['priority'])
-                && $payload['priority'] !== ''
-                    ? max(1, (int) $payload['priority'])
-                    : 1,
-
-            'is_active' => $this->normalizeBoolean(
-                $payload['is_active'] ?? true,
-                false
+            'priority' => max(1, (int) ($payload['priority'] ?? 1)),
+            'is_active' => RentalOptions::canonicalBoolean(
+                $payload['is_active'] ?? true
             ),
-
-            'notes' => $this->normalizeNullableText(
-                $payload['notes'] ?? null
-            ),
+            'notes' => RentalOptions::nullableText($payload['notes'] ?? null),
         ];
     }
 
     /**
-     * Mesin inferensi utama Rule-Based System.
+     * Satu-satunya mesin keputusan rekomendasi pada aplikasi.
      *
-     * Tahapan:
-     * 1. Mengambil rule aktif dan bundle aktif.
-     * 2. Mencocokkan kondisi IF dengan input customer.
-     * 3. Mengutamakan rule yang paling spesifik.
-     * 4. Jika sama spesifik, prioritas terkecil dipilih dahulu.
-     * 5. Memeriksa ketersediaan item dan varian bundle.
-     * 6. Jika bundle utama tidak tersedia, memilih rule cocok berikutnya.
-     * 7. Rule tanpa kondisi menjadi ELSE atau Paket Custom.
+     * Masalah logic lama:
+     * - rule diurutkan hanya berdasarkan jumlah kondisi terisi;
+     * - rule budget dapat bersaing dengan rule bisnis spesifik;
+     * - stok tidak divalidasi ulang pada rentang tanggal ketika checkout;
+     * - fallback gagal apabila rule default atau isi Paket Custom belum siap.
+     *
+     * Implementasi ini memberi tier eksplisit:
+     * 1. kondisi acara/adat/gender/rias;
+     * 2. kondisi budget;
+     * 3. ELSE/Paket Custom.
+     *
+     * Rekomendasi melakukan pemeriksaan stok awal. Pemeriksaan tanggal,
+     * quantity, dan reservasi atomik merupakan tanggung jawab checkout.
      */
-    public function findRecommendation(array $criteria): array
+    public function evaluateRecommendation(array $customerInput): array
     {
-        $criteria = $this->normalizeCriteria($criteria);
+        $criteria = $this->normalizeCriteria($customerInput);
 
         $matchedRules = RecommendationRule::query()
             ->active()
-
-            // Rule hanya boleh menghasilkan bundle aktif.
-            ->whereHas('bundle', function ($query) {
-                $query->where('is_active', true);
-            })
-
-            // Mengambil isi bundle hingga varian item.
+            ->whereHas('bundle', fn ($query) => $query->where('is_active', true))
             ->with([
-                'bundle.bundleItems.item.itemVariants',
+                'bundle.bundleItems.item.itemVariants' => fn ($query) => $query
+                    ->where('is_active', true),
             ])
-
             ->get()
-
-            // Mencocokkan kondisi IF.
-            ->filter(function (
-                RecommendationRule $rule
-            ) use ($criteria) {
-                return $this->ruleMatches($rule, $criteria);
-            })
-
-            // Menghitung tingkat kekhususan dan ketersediaan.
-            ->map(function (RecommendationRule $rule) {
-                $specificity = $this->ruleSpecificity($rule);
-
-                $availability = $this->checkBundleAvailability(
-                    $rule->bundle
-                );
-
-                $rule->setAttribute(
-                    'recommendation_specificity',
-                    $specificity
-                );
-
+            ->filter(fn (RecommendationRule $rule) => $this->ruleMatches($rule, $criteria))
+            ->map(function (RecommendationRule $rule) use ($criteria): RecommendationRule {
+                $rule->setAttribute('recommendation_tier', $this->ruleTier($rule));
+                $rule->setAttribute('recommendation_specificity', $this->ruleSpecificity($rule));
                 $rule->setAttribute(
                     'availability_summary',
-                    $availability
+                    $this->checkBundleAvailability($rule->bundle, $criteria)
                 );
 
                 return $rule;
             })
-
-            // Rule paling spesifik diprioritaskan.
-            ->sort(function (
-                RecommendationRule $left,
-                RecommendationRule $right
-            ) {
-                $specificityComparison =
-                    (int) $right->getAttribute(
-                        'recommendation_specificity'
-                    )
-                    <=>
-                    (int) $left->getAttribute(
-                        'recommendation_specificity'
-                    );
-
-                if ($specificityComparison !== 0) {
-                    return $specificityComparison;
-                }
-
-                // Jika sama spesifik, priority terkecil lebih dahulu.
-                $priorityComparison =
-                    (int) $left->priority
-                    <=>
-                    (int) $right->priority;
-
-                if ($priorityComparison !== 0) {
-                    return $priorityComparison;
-                }
-
-                return (int) $left->id <=> (int) $right->id;
+            ->sort(function (RecommendationRule $left, RecommendationRule $right): int {
+                return [
+                    (int) $left->getAttribute('recommendation_tier'),
+                    -(int) $left->getAttribute('recommendation_specificity'),
+                    (int) $left->priority,
+                    (int) $left->id,
+                ] <=> [
+                    (int) $right->getAttribute('recommendation_tier'),
+                    -(int) $right->getAttribute('recommendation_specificity'),
+                    (int) $right->priority,
+                    (int) $right->id,
+                ];
             })
-
             ->values();
 
-        /**
-         * Hanya rule dengan bundle yang tersedia yang boleh dipilih.
-         */
         $availableRules = $matchedRules
-            ->filter(function (RecommendationRule $rule) {
-                return (bool) data_get(
-                    $rule->getAttribute('availability_summary'),
-                    'is_available',
-                    false
-                );
-            })
+            ->filter(fn (RecommendationRule $rule) => (bool) data_get(
+                $rule->getAttribute('availability_summary'),
+                'is_available',
+                false
+            ))
             ->values();
 
         /** @var RecommendationRule|null $selectedRule */
         $selectedRule = $availableRules->first();
+        $selectedBundle = $selectedRule?->bundle;
 
-        /**
-         * Tidak ada rule atau bundle tersedia.
-         *
-         * Sistem tidak mengambil sembarang bundle aktif karena hal tersebut
-         * dapat membuat rekomendasi melenceng dari basis aturan.
+        /*
+         * Fallback tidak bergantung pada nama. Jika rule default belum ada,
+         * bundle aktif dengan is_custom tetap menjadi safety net.
          */
-        if (!$selectedRule || !$selectedRule->bundle) {
-            return [
-                'bundle' => null,
-                'customBundle' => null,
-                'selectedRule' => null,
-                'alternativeBundles' => collect(),
-                'availabilitySummary' => null,
-                'matchType' => null,
-                'matchScore' => null,
-                'matchedRuleCount' => $matchedRules->count(),
-                'unavailableRuleCount' => $matchedRules->count(),
-            ];
+        if (! $selectedBundle) {
+            $selectedBundle = $this->availableCustomBundle($criteria);
         }
 
-        $specificity = (int) $selectedRule->getAttribute(
-            'recommendation_specificity'
+        $isCustom = (bool) ($selectedBundle?->is_custom ?? false);
+        $status = match (true) {
+            ! $selectedBundle => 'unavailable',
+            $isCustom => 'custom_fallback',
+            $matchedRules->first()?->id !== $selectedRule?->id => 'alternative',
+            default => 'recommended',
+        };
+
+        $availability = $selectedRule
+            ? $selectedRule->getAttribute('availability_summary')
+            : ($selectedBundle ? $this->checkBundleAvailability($selectedBundle, $criteria) : null);
+
+        $reason = $this->recommendationReason(
+            $selectedRule,
+            $selectedBundle,
+            $criteria,
+            $status
         );
 
-        /**
-         * Rule dengan spesifikasi 0 berarti semua kondisi kosong.
-         *
-         * Contoh:
-         * IF kondisi lain
-         * THEN Paket Custom
-         */
-        $isDefaultRule = $specificity === 0;
-
-        /**
-         * Alternatif hanya diambil dari rule lain yang:
-         * - masih cocok dengan input;
-         * - bundle aktif;
-         * - item wajib tersedia.
-         */
         $alternativeBundles = $availableRules
-            ->reject(function (
-                RecommendationRule $rule
-            ) use ($selectedRule) {
-                return (int) $rule->bundle_id
-                    ===
-                    (int) $selectedRule->bundle_id;
-            })
+            ->reject(fn (RecommendationRule $rule) => (int) $rule->bundle_id === (int) $selectedBundle?->id)
             ->unique('bundle_id')
             ->take(4)
-            ->map(function (RecommendationRule $rule) {
+            ->map(function (RecommendationRule $rule): ?Bundle {
                 $bundle = $rule->bundle;
 
-                if (!$bundle) {
+                if (! $bundle) {
                     return null;
                 }
 
+                $bundle->setAttribute('matched_rule_code', $rule->rule_code);
+                $bundle->setAttribute('matched_rule_name', $rule->rule_name);
                 $bundle->setAttribute(
                     'recommendation_score',
                     $this->formatSpecificityScore(
-                        (int) $rule->getAttribute(
-                            'recommendation_specificity'
-                        )
+                        (int) $rule->getAttribute('recommendation_specificity')
                     )
-                );
-
-                $bundle->setAttribute(
-                    'matched_rule_code',
-                    $rule->rule_code
-                );
-
-                $bundle->setAttribute(
-                    'matched_rule_name',
-                    $rule->rule_name
                 );
 
                 return $bundle;
@@ -358,102 +223,103 @@ class RuleBasedRecommendationService
             ->filter()
             ->values();
 
+        $normalizedApiInput = [
+            'jenisAcara' => $criteria['jenis_acara'],
+            'kategoriAdat' => $criteria['kategori_adat'],
+            'gender' => $criteria['gender'],
+            'butuhRias' => $criteria['butuh_rias'],
+            'budget' => $criteria['budget'],
+        ];
+
         return [
-            // Rule biasa.
-            'bundle' => $isDefaultRule
-                ? null
-                : $selectedRule->bundle,
+            'matchedRule' => $selectedRule?->rule_code
+                ?: ($isCustom ? 'DEFAULT_CUSTOM' : null),
+            'recommendedPackageId' => $selectedBundle?->id,
+            'recommendedPackageName' => $selectedBundle?->bundle_name,
+            'packageId' => $selectedBundle?->id,
+            'packageName' => $selectedBundle?->bundle_name,
+            'reason' => $reason,
+            'inputNormalized' => $normalizedApiInput,
+            'status' => $status,
+            'isAvailable' => (bool) data_get($availability, 'is_available', false),
 
-            // Rule ELSE / Paket Custom.
-            'customBundle' => $isDefaultRule
-                ? $selectedRule->bundle
-                : null,
-
+            /*
+             * Compatibility keys untuk Blade lama. Controller dan frontend
+             * tidak menjalankan keputusan ulang.
+             */
+            'bundle' => $selectedBundle && ! $isCustom ? $selectedBundle : null,
+            'customBundle' => $isCustom ? $selectedBundle : null,
             'selectedRule' => $selectedRule,
-
             'alternativeBundles' => $alternativeBundles,
-
-            'availabilitySummary' => $selectedRule->getAttribute(
-                'availability_summary'
-            ),
-
-            'matchType' => $isDefaultRule
-                ? 'custom_fallback'
-                : 'rule',
-
-            'matchScore' => $this->formatSpecificityScore(
-                $specificity
-            ),
-
+            'availabilitySummary' => $availability,
+            'matchType' => $isCustom ? 'custom_fallback' : ($selectedBundle ? 'rule' : null),
+            'matchScore' => $selectedRule
+                ? $this->formatSpecificityScore(
+                    (int) $selectedRule->getAttribute('recommendation_specificity')
+                )
+                : null,
             'matchedRuleCount' => $matchedRules->count(),
-
             'unavailableRuleCount' => $matchedRules
-                ->filter(function (RecommendationRule $rule) {
-                    return !data_get(
-                        $rule->getAttribute(
-                            'availability_summary'
-                        ),
-                        'is_available',
-                        false
-                    );
-                })
+                ->filter(fn (RecommendationRule $rule) => ! data_get(
+                    $rule->getAttribute('availability_summary'),
+                    'is_available',
+                    false
+                ))
                 ->count(),
+            'criteria' => $criteria,
         ];
     }
 
-    /**
-     * Membuat kode rule otomatis.
-     */
-    public function buildRuleCode(
-        array $ruleData,
-        ?int $ignoreId = null
-    ): string {
-        $ruleData = $this->normalizeRulePayload($ruleData);
+    public function findRecommendation(array $criteria): array
+    {
+        return $this->evaluateRecommendation($criteria);
+    }
 
+    public function recordHistory(array $result): ?RecommendationHistory
+    {
+        if (! Schema::hasTable('recommendation_histories')) {
+            return null;
+        }
+
+        $criteria = $result['criteria'] ?? [];
+        $selectedRule = $result['selectedRule'] ?? null;
+
+        return RecommendationHistory::create([
+            'user_id' => Auth::id(),
+            'session_id' => session()->getId(),
+            'recommendation_rule_id' => $selectedRule?->id,
+            'recommended_bundle_id' => $result['recommendedPackageId'] ?? null,
+            'matched_rule' => $result['matchedRule'] ?? null,
+            'status' => $result['status'] ?? 'unavailable',
+            'reason' => $result['reason'] ?? null,
+            'input_normalized' => $result['inputNormalized'] ?? [],
+            'rental_start' => null,
+            'rental_end' => null,
+            'quantity' => 1,
+            'event_location' => null,
+            'customer_notes' => null,
+        ]);
+    }
+
+    public function buildRuleCode(array $ruleData, ?int $ignoreId = null): string
+    {
+        $ruleData = $this->normalizeRulePayload($ruleData);
         $segments = [];
 
-        if ($ruleData['jenis_acara']) {
-            $segments[] =
-                'ACARA-' . $ruleData['jenis_acara'];
-        }
+        foreach (self::CONDITION_FIELDS as $field) {
+            $value = $ruleData[$field] ?? null;
 
-        if ($ruleData['kategori_adat']) {
-            $segments[] =
-                'ADAT-' . $ruleData['kategori_adat'];
-        }
+            if ($value === null || $value === '') {
+                continue;
+            }
 
-        if ($ruleData['gender']) {
-            $segments[] =
-                'GENDER-' . $ruleData['gender'];
+            $segments[] = $field === 'butuh_rias'
+                ? 'RIAS-'.($value ? 'YA' : 'TIDAK')
+                : Str::upper($field.'-'.$value);
         }
-
-        if (!is_null($ruleData['butuh_rias'])) {
-            $segments[] = $ruleData['butuh_rias']
-                ? 'RIAS-YA'
-                : 'RIAS-TIDAK';
-        }
-
-        if ($ruleData['budget']) {
-            $segments[] =
-                'BUDGET-' . $ruleData['budget'];
-        }
-
-        /**
-         * Semua kondisi kosong berarti default/ELSE.
-         */
-        if ($segments === []) {
-            $segments[] = 'DEFAULT-CUSTOM';
-        }
-
-        $baseCode = 'RULE-' . Str::upper(
-            Str::slug(
-                implode('-', $segments),
-                '-'
-            )
-        );
 
         $baseCode = Str::limit(
-            $baseCode,
+            Str::upper(Str::slug(implode('-', $segments ?: ['DEFAULT-CUSTOM']), '_')),
             220,
             ''
         );
@@ -461,71 +327,36 @@ class RuleBasedRecommendationService
         $candidate = $baseCode;
         $counter = 2;
 
-        while (
-            $this->ruleCodeExists(
-                $candidate,
-                $ignoreId
-            )
-        ) {
-            $candidate =
-                Str::limit($baseCode, 210, '')
-                . '-'
-                . $counter;
-
-            $counter++;
+        while (RecommendationRule::query()
+            ->where('rule_code', $candidate)
+            ->when($ignoreId, fn ($query) => $query->where('id', '!=', $ignoreId))
+            ->exists()) {
+            $candidate = Str::limit($baseCode, 210, '').'_'.$counter++;
         }
 
         return $candidate;
     }
 
-    /**
-     * Mengecek apakah seluruh kondisi rule yang terisi
-     * cocok dengan input customer.
-     *
-     * Kondisi kosong dianggap wildcard.
-     */
-    private function ruleMatches(
-        RecommendationRule $rule,
-        array $criteria
-    ): bool {
+    private function ruleMatches(RecommendationRule $rule, array $criteria): bool
+    {
         foreach (self::CONDITION_FIELDS as $field) {
-            $ruleValue = $rule->getAttribute($field);
+            $ruleValue = $this->effectiveRuleValue($rule, $field);
 
-            /**
-             * Kondisi kosong berarti berlaku untuk semua nilai.
-             */
-            if (is_null($ruleValue) || $ruleValue === '') {
+            if ($ruleValue === null || $ruleValue === '') {
                 continue;
             }
 
-            /**
-             * Boolean dibandingkan sebagai boolean.
-             */
             if ($field === 'butuh_rias') {
-                if (
-                    (bool) $ruleValue
-                    !==
-                    (bool) ($criteria[$field] ?? false)
-                ) {
+                if (RentalOptions::canonicalBoolean($ruleValue, true)
+                    !== ($criteria[$field] ?? null)) {
                     return false;
                 }
 
                 continue;
             }
 
-            /**
-             * String dibandingkan tanpa memedulikan kapital
-             * dan spasi berlebih.
-             */
-            if (
-                $this->comparisonKey(
-                    (string) $ruleValue
-                )
-                !==
-                $this->comparisonKey(
-                    (string) ($criteria[$field] ?? '')
-                )
-            ) {
+            if (RentalOptions::key($this->canonicalRuleValue($field, $ruleValue))
+                !== RentalOptions::key($criteria[$field] ?? '')) {
                 return false;
             }
         }
@@ -533,405 +364,241 @@ class RuleBasedRecommendationService
         return true;
     }
 
-    /**
-     * Menghitung berapa kondisi yang diisi pada suatu rule.
-     *
-     * Nilai maksimal adalah 5.
-     */
-    private function ruleSpecificity(
-        RecommendationRule $rule
-    ): int {
-        return collect(self::CONDITION_FIELDS)
-            ->filter(function (
-                string $field
-            ) use ($rule) {
-                $value = $rule->getAttribute($field);
+    private function canonicalRuleValue(string $field, mixed $value): mixed
+    {
+        return match ($field) {
+            'jenis_acara' => RentalOptions::canonicalJenisAcara($value, true),
+            'kategori_adat' => RentalOptions::canonicalKategoriAdat($value, true),
+            'gender' => RentalOptions::canonicalGender($value, true),
+            'budget' => RentalOptions::canonicalBudget($value, true),
+            default => $value,
+        };
+    }
 
-                return !is_null($value)
-                    && $value !== '';
-            })
+    private function ruleTier(RecommendationRule $rule): int
+    {
+        $hasSpecificCondition = collect(self::SPECIFIC_FIELDS)
+            ->contains(fn (string $field) => $this->effectiveRuleValue($rule, $field) !== null
+                && $this->effectiveRuleValue($rule, $field) !== '');
+
+        if ($hasSpecificCondition) {
+            return 1;
+        }
+
+        if ($rule->budget !== null && $rule->budget !== '') {
+            return 2;
+        }
+
+        return 3;
+    }
+
+    private function ruleSpecificity(RecommendationRule $rule): int
+    {
+        return collect(self::CONDITION_FIELDS)
+            ->filter(fn (string $field) => $this->effectiveRuleValue($rule, $field) !== null
+                && $this->effectiveRuleValue($rule, $field) !== '')
             ->count();
     }
 
     /**
-     * Mengecek ketersediaan seluruh item di dalam bundle.
+     * Kondisi tersimpan hanya efektif bila field tersebut memang dipakai
+     * oleh cabang pseudocode untuk jenis acara rule.
      */
-    private function checkBundleAvailability(
-        ?Bundle $bundle
-    ): array {
-        if (!$bundle || !$bundle->is_active) {
-            return [
-                'is_available' => false,
-                'total_items' => 0,
-                'available_items' => 0,
-                'unavailable_items' => 0,
-                'required_unavailable_items' => 0,
-            ];
-        }
-
-        $bundleItems = collect(
-            $bundle->bundleItems ?? []
+    private function effectiveRuleValue(
+        RecommendationRule $rule,
+        string $field
+    ): mixed {
+        $jenisAcara = RentalOptions::canonicalJenisAcara(
+            $rule->jenis_acara,
+            true
         );
 
-        /**
-         * Bundle tanpa isi tidak boleh direkomendasikan.
-         */
-        if ($bundleItems->isEmpty()) {
-            return [
-                'is_available' => false,
-                'total_items' => 0,
-                'available_items' => 0,
-                'unavailable_items' => 0,
-                'required_unavailable_items' => 0,
-            ];
+        return match ($field) {
+            'kategori_adat' => RentalOptions::usesKategoriAdat($jenisAcara)
+                ? $rule->kategori_adat
+                : null,
+            'gender' => RentalOptions::usesGender($jenisAcara)
+                ? $rule->gender
+                : null,
+            'butuh_rias' => RentalOptions::usesButuhRias($jenisAcara)
+                ? $rule->butuh_rias
+                : null,
+            default => $rule->getAttribute($field),
+        };
+    }
+
+    private function checkBundleAvailability(?Bundle $bundle, array $criteria): array
+    {
+        if (! $bundle || ! $bundle->is_active || $bundle->trashed()) {
+            return $this->unavailableSummary('Paket tidak aktif atau sudah dihapus.');
         }
 
+        $bundleItems = collect($bundle->bundleItems ?? []);
+
+        if ($bundleItems->isEmpty()) {
+            return $this->unavailableSummary('Isi paket belum dikonfigurasi.');
+        }
+
+        $quantityMultiplier = max(1, (int) ($criteria['jumlah'] ?? 1));
+        $details = [];
         $availableItems = 0;
-        $unavailableItems = 0;
         $requiredUnavailableItems = 0;
 
         foreach ($bundleItems as $bundleItem) {
             $item = $bundleItem->item;
-
-            $quantity = max(
-                1,
-                (int) ($bundleItem->quantity ?? 1)
-            );
-
-            /**
-             * Jika nilai is_required belum ada,
-             * item dianggap wajib.
-             */
-            $isRequired = is_null(
-                $bundleItem->is_required
-            )
+            $requiredQuantity = max(1, (int) $bundleItem->quantity) * $quantityMultiplier;
+            $required = $bundleItem->is_required === null
                 ? true
                 : (bool) $bundleItem->is_required;
+            $availability = $this->itemAvailability($item, $requiredQuantity, $criteria);
+            $isAvailable = $availability['is_available'];
 
-            $itemIsAvailable = $this->itemIsAvailable(
-                $item,
-                $quantity
-            );
-
-            if ($itemIsAvailable) {
+            if ($isAvailable) {
                 $availableItems++;
-                continue;
+            } elseif ($required) {
+                $requiredUnavailableItems++;
             }
 
-            $unavailableItems++;
+            $details[] = array_merge($availability, [
+                'item_id' => $item?->id,
+                'item_name' => $item?->name,
+                'required_quantity' => $requiredQuantity,
+                'is_required' => $required,
+            ]);
+        }
 
-            if ($isRequired) {
-                $requiredUnavailableItems++;
+        return [
+            'is_available' => $requiredUnavailableItems === 0,
+            'total_items' => $bundleItems->count(),
+            'available_items' => $availableItems,
+            'unavailable_items' => $bundleItems->count() - $availableItems,
+            'required_unavailable_items' => $requiredUnavailableItems,
+            'rental_start' => $criteria['tanggal_mulai_sewa'] ?? null,
+            'rental_end' => $criteria['tanggal_selesai_sewa'] ?? null,
+            'details' => $details,
+        ];
+    }
+
+    private function itemAvailability(mixed $item, int $requiredQuantity, array $criteria): array
+    {
+        if (! $item || ! $item->is_active || $item->trashed()) {
+            return ['is_available' => false, 'reason' => 'Item tidak aktif.'];
+        }
+
+        if ($this->isService($item->item_type)) {
+            return ['is_available' => true, 'reason' => 'Layanan aktif.'];
+        }
+
+        $start = $criteria['tanggal_mulai_sewa'] ?? null;
+        $end = $criteria['tanggal_selesai_sewa'] ?? null;
+
+        foreach (collect($item->itemVariants ?? [])->where('is_active', true) as $variant) {
+            if (! $start || ! $end) {
+                $available = min((int) $variant->stock, (int) $variant->available_stock);
+            } else {
+                $available = (int) $this->availabilityService
+                    ->availability($variant, $start, $end)['available_stock'];
+            }
+
+            if ($available >= $requiredQuantity) {
+                return [
+                    'is_available' => true,
+                    'reason' => $start && $end
+                        ? 'Tersedia pada tanggal yang dipilih.'
+                        : 'Stok tersedia untuk pemeriksaan awal.',
+                    'available_stock' => $available,
+                    'variant_id' => $variant->id,
+                ];
             }
         }
 
         return [
-            /**
-             * Bundle tetap tersedia apabila yang habis
-             * hanya item opsional.
-             */
-            'is_available' =>
-                $requiredUnavailableItems === 0,
-
-            'total_items' => $bundleItems->count(),
-
-            'available_items' => $availableItems,
-
-            'unavailable_items' => $unavailableItems,
-
-            'required_unavailable_items' =>
-                $requiredUnavailableItems,
+            'is_available' => false,
+            'reason' => $start && $end
+                ? 'Stok tidak mencukupi pada tanggal yang dipilih.'
+                : 'Stok paket saat ini tidak mencukupi.',
+            'available_stock' => 0,
         ];
     }
 
-    /**
-     * Mengecek ketersediaan satu item.
-     *
-     * Untuk item fisik, pengecekan dilakukan melalui item_variants.
-     * Untuk jasa rias, jadwal diperiksa pada proses booking.
-     */
-    private function itemIsAvailable(
-        $item,
-        int $requiredQuantity
-    ): bool {
-        if (!$item) {
-            return false;
-        }
-
-        /**
-         * Mengecek status aktif item jika kolom is_active tersedia.
-         */
-        if (
-            array_key_exists(
-                'is_active',
-                $item->getAttributes()
-            )
-            && !$item->is_active
-        ) {
-            return false;
-        }
-
-        $itemType = $this->comparisonKey(
-            (string) ($item->item_type ?? '')
-        );
-
-        /**
-         * Jasa rias tidak membutuhkan stok varian.
-         * Ketersediaan waktu rias diverifikasi ketika booking.
-         */
-        if (
-            in_array(
-                $itemType,
-                [
-                    'jasa_rias',
-                    'jasa rias',
-                    'service',
-                    'jasa',
-                ],
-                true
-            )
-        ) {
-            return true;
-        }
-
-        $variants = collect(
-            $item->itemVariants ?? []
-        );
-
-        /**
-         * Minimal harus ada satu varian aktif
-         * dengan available_stock yang mencukupi.
-         */
-        return $variants->contains(
-            function ($variant) use ($requiredQuantity) {
-                if (!$variant || !$variant->is_active) {
-                    return false;
-                }
-
-                $availableStock =
-                    $variant->available_stock
-                    ?? $variant->stock
-                    ?? 0;
-
-                return (int) $availableStock
-                    >=
-                    $requiredQuantity;
-            }
-        );
+    private function availableCustomBundle(array $criteria): ?Bundle
+    {
+        return Bundle::query()
+            ->where('is_custom', true)
+            ->where('is_active', true)
+            ->with([
+                'bundleItems.item.itemVariants' => fn ($query) => $query
+                    ->where('is_active', true),
+            ])
+            ->orderBy('id')
+            ->get()
+            ->first(fn (Bundle $bundle) => $this->checkBundleAvailability(
+                $bundle,
+                $criteria
+            )['is_available']);
     }
 
-    /**
-     * Membersihkan pilihan dropdown.
-     */
-    private function cleanOptions(
-        Collection $options
-    ): array {
-        return $options
-            ->map(
-                fn ($value) =>
-                    $this->normalizeLabel($value)
-            )
-            ->filter()
-            ->unique(
-                fn ($value) =>
-                    $this->comparisonKey(
-                        (string) $value
-                    )
-            )
-            ->sortBy(
-                fn ($value) =>
-                    $this->comparisonKey(
-                        (string) $value
-                    )
-            )
-            ->values()
-            ->all();
-    }
-
-    /**
-     * Membersihkan teks dan spasi.
-     */
-    private function normalizeLabel(
-        $value
-    ): ?string {
-        if (is_null($value)) {
-            return null;
-        }
-
-        $normalized = preg_replace(
-            '/\s+/u',
-            ' ',
-            trim((string) $value)
-        );
-
-        return $normalized === ''
-            ? null
-            : $normalized;
-    }
-
-    private function normalizeNullableText(
-        $value
-    ): ?string {
-        return $this->normalizeLabel($value);
-    }
-
-    private function normalizeRuleCode(
-        $value
-    ): ?string {
-        $value = $this->normalizeLabel($value);
-
-        return $value
-            ? Str::upper($value)
-            : null;
-    }
-
-    /**
-     * Menyamakan beberapa kemungkinan penulisan gender.
-     */
-    private function normalizeGender(
-        $value,
-        bool $nullable = false
-    ): ?string {
-        if (
-            ($value === null || $value === '')
-            && $nullable
-        ) {
-            return null;
-        }
-
-        $key = $this->comparisonKey(
-            (string) $value
-        );
-
-        return match ($key) {
-            'laki laki',
-            'laki-laki',
-            'pria',
-            'male' => 'Laki-laki',
-
-            'perempuan',
-            'wanita',
-            'female' => 'Perempuan',
-
-            'unisex' => 'Unisex',
-
-            default => $this->normalizeLabel($value),
-        };
-    }
-
-    /**
-     * Menyamakan beberapa kemungkinan kategori budget.
-     */
-    private function normalizeBudget(
-        $value,
-        bool $nullable = false
-    ): ?string {
-        if (
-            ($value === null || $value === '')
-            && $nullable
-        ) {
-            return null;
-        }
-
-        $key = $this->comparisonKey(
-            (string) $value
-        );
-
-        return match ($key) {
-            'rendah',
-            'hemat',
-            'low' => 'Rendah',
-
-            'sedang',
-            'menengah',
-            'medium' => 'Sedang',
-
-            'tinggi',
-            'premium',
-            'high' => 'Tinggi',
-
-            default => $this->normalizeLabel($value),
-        };
-    }
-
-    /**
-     * Menormalkan nilai Ya/Tidak menjadi boolean.
-     */
-    private function normalizeBoolean(
-        $value,
-        bool $nullable
-    ): ?bool {
-        if (
-            ($value === null || $value === '')
-            && $nullable
-        ) {
-            return null;
-        }
-
-        if (is_bool($value)) {
-            return $value;
-        }
-
-        return in_array(
-            $this->comparisonKey(
-                (string) $value
-            ),
-            [
-                '1',
-                'true',
-                'ya',
-                'yes',
-                'y',
-            ],
-            true
-        );
-    }
-
-    /**
-     * Membuat nilai pembanding yang konsisten.
-     */
-    private function comparisonKey(
-        string $value
+    private function recommendationReason(
+        ?RecommendationRule $rule,
+        ?Bundle $bundle,
+        array $criteria,
+        string $status
     ): string {
-        $value = Str::lower(trim($value));
+        if (! $bundle) {
+            return 'Tidak ada paket aktif dengan stok yang tersedia.';
+        }
 
-        $value = preg_replace(
-            '/\s+/u',
-            ' ',
-            $value
-        ) ?? $value;
+        if (! $rule || $status === 'custom_fallback') {
+            return 'Tidak ada rule spesifik atau budget yang tersedia; sistem mengarahkan kebutuhan ke Paket Custom.';
+        }
 
-        return $value;
+        $parts = [];
+
+        if ($this->effectiveRuleValue($rule, 'jenis_acara')) {
+            $parts[] = 'jenis acara '.$criteria['jenis_acara'];
+        }
+        if ($this->effectiveRuleValue($rule, 'kategori_adat')) {
+            $parts[] = 'adat '.$criteria['kategori_adat'];
+        }
+        if ($this->effectiveRuleValue($rule, 'gender')) {
+            $parts[] = 'gender '.$criteria['gender'];
+        }
+        if ($this->effectiveRuleValue($rule, 'butuh_rias') !== null) {
+            $parts[] = $criteria['butuh_rias']
+                ? 'membutuhkan rias'
+                : 'tidak membutuhkan rias';
+        }
+        if ($this->effectiveRuleValue($rule, 'budget')) {
+            $parts[] = 'budget '.$criteria['budget'];
+        }
+
+        $prefix = $status === 'alternative'
+            ? 'Paket utama tidak tersedia; alternatif dipilih karena '
+            : 'Direkomendasikan karena ';
+
+        return $prefix.implode(', ', $parts).'.';
     }
 
-    /**
-     * Skor menunjukkan jumlah kondisi rule yang cocok.
-     */
-    private function formatSpecificityScore(
-        int $specificity
-    ): string {
-        return $specificity . '/5';
+    private function isService(?string $itemType): bool
+    {
+        return ItemOptions::isService($itemType);
     }
 
-    /**
-     * Mengecek keunikan kode rule.
-     */
-    private function ruleCodeExists(
-        string $ruleCode,
-        ?int $ignoreId = null
-    ): bool {
-        return RecommendationRule::query()
-            ->where('rule_code', $ruleCode)
-            ->when(
-                $ignoreId,
-                function ($query) use ($ignoreId) {
-                    $query->where(
-                        'id',
-                        '!=',
-                        $ignoreId
-                    );
-                }
-            )
-            ->exists();
+    private function unavailableSummary(string $reason): array
+    {
+        return [
+            'is_available' => false,
+            'total_items' => 0,
+            'available_items' => 0,
+            'unavailable_items' => 0,
+            'required_unavailable_items' => 0,
+            'reason' => $reason,
+            'details' => [],
+        ];
+    }
+
+    private function formatSpecificityScore(int $specificity): string
+    {
+        return $specificity.'/5';
     }
 }

@@ -150,6 +150,56 @@
                 </ul>
             </div>
 
+            <x-admin.table-controls
+                :action="route('item-variants.index')"
+                :paginator="$variants"
+                search-placeholder="Item, SKU, ukuran, atau warna"
+                search-id="variants-search"
+                per-page-id="variants-per-page"
+                filter-id="variants-filters"
+            >
+                <div class="admin-table-filter-field">
+                    <label for="variants-stock" class="form-label">
+                        Kondisi Stok
+                    </label>
+                    <select
+                        id="variants-stock"
+                        name="stock_status"
+                        class="form-select"
+                    >
+                        <option value="">Semua stok</option>
+                        <option value="available" @selected(request('stock_status') === 'available')>
+                            Masih tersedia
+                        </option>
+                        <option value="empty" @selected(request('stock_status') === 'empty')>
+                            Stok kosong
+                        </option>
+                        <option value="held" @selected(request('stock_status') === 'held')>
+                            Ada stok ditahan
+                        </option>
+                    </select>
+                </div>
+
+                <div class="admin-table-filter-field">
+                    <label for="variants-status" class="form-label">
+                        Status
+                    </label>
+                    <select
+                        id="variants-status"
+                        name="is_active"
+                        class="form-select"
+                    >
+                        <option value="">Semua status</option>
+                        <option value="1" @selected(request('is_active') === '1')>
+                            Aktif
+                        </option>
+                        <option value="0" @selected(request('is_active') === '0')>
+                            Nonaktif
+                        </option>
+                    </select>
+                </div>
+            </x-admin.table-controls>
+
             <div class="table-responsive">
                 <table class="table table-striped table-hover align-middle mb-0">
                     <thead>
@@ -158,7 +208,7 @@
                             <th>Item</th>
                             <th>Varian</th>
                             <th>Stok</th>
-                            <th>Harga Harian</th>
+                            <th>Harga per 3 Hari</th>
                             <th>Status</th>
                             <th style="width: 230px;">Aksi</th>
                         </tr>
@@ -189,7 +239,7 @@
                             @endphp
 
                             <tr>
-                                <td>{{ $index + 1 }}</td>
+                                <td>{{ $variants->firstItem() + $index }}</td>
 
                                 <td>
                                     <div class="fw-semibold">
@@ -199,7 +249,7 @@
                                     <small class="text-muted">
                                         {{ $item->category->cat_name ?? '-' }}
                                         @if($item?->item_type)
-                                            • {{ ucfirst(str_replace('_', ' ', $item->item_type)) }}
+                                            • {{ \App\Support\ItemOptions::label($item->item_type) }}
                                         @endif
                                     </small>
                                 </td>
@@ -315,15 +365,16 @@
                                 </td>
                             </tr>
                         @empty
-                            <tr>
-                                <td colspan="7" class="text-center text-muted py-4">
-                                    Belum ada varian item.
-                                </td>
-                            </tr>
+                            <x-admin.table-empty
+                                colspan="7"
+                                message="Belum ada varian item."
+                            />
                         @endforelse
                     </tbody>
                 </table>
             </div>
+
+            <x-admin.table-pagination :paginator="$variants" />
 
             @foreach($variants as $variant)
                 @php

@@ -11,19 +11,19 @@ class RoleMiddleware
 {
     public function handle(Request $request, Closure $next, string $role): Response
     {
-        if (!Auth::check()) {
-            return redirect()->route('login');
+        if (! Auth::check()) {
+            return redirect()->route('admin.login');
         }
 
         $user = Auth::user();
 
-        if (!$user->role || !$user->role->role_name) {
+        if (! $user->role || ! $user->role->role_name) {
             abort(403, 'Role user tidak ditemukan.');
         }
 
         $roles = explode('|', $role);
 
-        if (!in_array($user->role->role_name, $roles)) {
+        if (! in_array($user->role->role_name, $roles, true)) {
             abort(403, 'Anda tidak memiliki akses ke halaman ini.');
         }
 

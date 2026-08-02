@@ -10,13 +10,18 @@ class ContactSettingController extends Controller
 {
     public function index()
     {
-        $contacts = ContactSetting::with('admin')->latest()->get();
+        $contacts = ContactSetting::with('admin')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+
         return view('admin.contact-setting.index', compact('contacts'));
     }
 
     public function create()
     {
-        $admins = User::whereHas('role', fn($q) => $q->where('role_name', 'admin'))->get();
+        $admins = User::whereHas('role', fn ($q) => $q->where('role_name', 'admin'))->get();
+
         return view('admin.contact-setting.create', compact('admins'));
     }
 
@@ -38,7 +43,8 @@ class ContactSettingController extends Controller
 
     public function edit(ContactSetting $contactSetting)
     {
-        $admins = User::whereHas('role', fn($q) => $q->where('role_name', 'admin'))->get();
+        $admins = User::whereHas('role', fn ($q) => $q->where('role_name', 'admin'))->get();
+
         return view('admin.contact-setting.edit', compact('contactSetting', 'admins'));
     }
 

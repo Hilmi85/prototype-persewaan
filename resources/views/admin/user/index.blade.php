@@ -33,8 +33,38 @@
                     </div>
                 @endif
 
+                <x-admin.table-controls
+                    :action="route('users.index')"
+                    :paginator="$users"
+                    search-placeholder="Username, nama, email, HP, atau alamat"
+                    search-id="users-search"
+                    per-page-id="users-per-page"
+                    filter-id="users-filters"
+                >
+                    <div class="admin-table-filter-field">
+                        <label for="users-role" class="form-label">
+                            Role
+                        </label>
+                        <select
+                            id="users-role"
+                            name="role_id"
+                            class="form-select"
+                        >
+                            <option value="">Semua role</option>
+                            @foreach($roles as $role)
+                                <option
+                                    value="{{ $role->id }}"
+                                    @selected((int) request('role_id') === (int) $role->id)
+                                >
+                                    {{ ucfirst($role->role_name) }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                </x-admin.table-controls>
+
                 <div class="table-responsive">
-                    <table class="table table-striped table-hover mb-0" id="table1">
+                    <table class="table table-striped table-hover mb-0">
                         <thead>
                             <tr>
                                 <th style="width: 70px;">No</th>
@@ -50,7 +80,7 @@
                         <tbody>
                             @forelse ($users as $index => $user)
                                 <tr>
-                                    <td>{{ $index + 1 }}</td>
+                                    <td>{{ $users->firstItem() + $index }}</td>
                                     <td>{{ $user->username ?? '-' }}</td>
                                     <td class="fw-semibold">{{ $user->fullname }}</td>
                                     <td>{{ $user->email ?? '-' }}</td>
@@ -79,22 +109,18 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr>
-                                    <td colspan="8" class="text-center text-muted py-4">
-                                        Belum ada data user.
-                                    </td>
-                                </tr>
+                                <x-admin.table-empty
+                                    colspan="8"
+                                    message="Belum ada data user."
+                                />
                             @endforelse
                         </tbody>
                     </table>
                 </div>
+
+                <x-admin.table-pagination :paginator="$users" />
             </div>
         </div>
     </section>
 </div>
-@endsection
-
-@section('script')
-<script src="{{ asset('assets/admin/extensions/simple-datatables/umd/simple-datatables.js') }}"></script>
-<script src="{{ asset('assets/admin/static/js/pages/simple-datatables.js') }}"></script>
 @endsection

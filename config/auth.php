@@ -39,6 +39,8 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+            // Durasi cookie "Ingat saya" dalam menit (default 30 hari).
+            'remember' => (int) env('AUTH_REMEMBER_DURATION', 43200),
         ],
     ],
 

@@ -9,7 +9,11 @@ class RoleController extends Controller
 {
     public function index()
     {
-        $roles = Role::orderBy('role_name')->get();
+        $roles = Role::query()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+
         return view('admin.role.index', compact('roles'));
     }
 
@@ -38,7 +42,7 @@ class RoleController extends Controller
     public function update(Request $request, Role $role)
     {
         $validated = $request->validate([
-            'role_name' => 'required|string|max:255|unique:roles,role_name,' . $role->id,
+            'role_name' => 'required|string|max:255|unique:roles,role_name,'.$role->id,
             'description' => 'nullable|string|max:255',
         ]);
 

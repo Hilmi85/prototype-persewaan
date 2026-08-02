@@ -7,7 +7,8 @@
         <div>
             <h3>Data Item</h3>
             <p class="text-muted mb-0">
-                Kelola item baju adat, aksesoris, dan jasa rias pada sistem Quin Salon.
+                Kelola seluruh pakaian, termasuk pakaian adat dan karnaval,
+                aksesoris, serta jasa rias.
             </p>
         </div>
         <div>
@@ -33,6 +34,76 @@
                     </div>
                 @endif
 
+                <x-admin.table-controls
+                    :action="route('items.index')"
+                    :paginator="$items"
+                    search-placeholder="Nama, kategori, tema, atau deskripsi"
+                    search-id="items-search"
+                    per-page-id="items-per-page"
+                    filter-id="items-filters"
+                >
+                    <div class="admin-table-filter-field">
+                        <label for="items-category" class="form-label">
+                            Kategori
+                        </label>
+                        <select
+                            id="items-category"
+                            name="category_id"
+                            class="form-select"
+                        >
+                            <option value="">Semua kategori</option>
+                            @foreach($categories as $category)
+                                <option
+                                    value="{{ $category->id }}"
+                                    @selected((int) request('category_id') === (int) $category->id)
+                                >
+                                    {{ $category->cat_name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="admin-table-filter-field">
+                        <label for="items-type" class="form-label">
+                            Jenis
+                        </label>
+                        <select
+                            id="items-type"
+                            name="item_type"
+                            class="form-select"
+                        >
+                            <option value="">Semua jenis</option>
+                            @foreach($itemTypeOptions as $value => $label)
+                                <option
+                                    value="{{ $value }}"
+                                    @selected(request('item_type') === $value)
+                                >
+                                    {{ $label }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="admin-table-filter-field">
+                        <label for="items-status" class="form-label">
+                            Status
+                        </label>
+                        <select
+                            id="items-status"
+                            name="is_active"
+                            class="form-select"
+                        >
+                            <option value="">Semua status</option>
+                            <option value="1" @selected(request('is_active') === '1')>
+                                Aktif
+                            </option>
+                            <option value="0" @selected(request('is_active') === '0')>
+                                Nonaktif
+                            </option>
+                        </select>
+                    </div>
+                </x-admin.table-controls>
+
                 <div class="table-responsive">
                     <table class="table table-striped table-hover mb-0">
                         <thead>
@@ -42,7 +113,7 @@
                                 <th>Nama Item</th>
                                 <th>Kategori</th>
                                 <th>Jenis</th>
-                                <th>Adat</th>
+                                <th>Tema / Adat</th>
                                 <th>Gender</th>
                                 <th>Harga</th>
                                 <th>Status</th>
@@ -52,7 +123,7 @@
                         <tbody>
                             @forelse($items as $index => $item)
                                 <tr>
-                                    <td>{{ $index + 1 }}</td>
+                                    <td>{{ $items->firstItem() + $index }}</td>
                                     <td>
                                         <img src="{{ asset('img_item_upload/' . ($item->img ?? 'default.jpg')) }}"
                                              alt="{{ $item->name }}"
@@ -63,10 +134,27 @@
                                     </td>
                                     <td class="fw-semibold">{{ $item->name }}</td>
                                     <td>{{ $item->category->cat_name ?? '-' }}</td>
-                                    <td>{{ ucfirst(str_replace('_', ' ', $item->item_type)) }}</td>
+                                    <td>
+                                        {{ \App\Support\ItemOptions::label($item->item_type) }}
+                                        @if(\App\Support\ItemOptions::isService($item->item_type))
+                                            <small class="text-muted d-block">
+                                                {{ $item->service_duration_minutes ?: 90 }} menit ·
+                                                kapasitas {{ $item->service_slot_capacity ?: 1 }} orang
+                                            </small>
+                                        @endif
+                                    </td>
                                     <td>{{ $item->adat_category ?? '-' }}</td>
                                     <td>{{ $item->gender ?? '-' }}</td>
-                                    <td>Rp{{ number_format($item->price, 0, ',', '.') }}</td>
+                                    <td>
+                                        Rp{{ number_format($item->price, 0, ',', '.') }}
+                                        @if(\App\Support\ItemOptions::isService($item->item_type))
+                                            <small class="text-muted d-block">
+                                                {{ \App\Support\MakeupServiceOptions::pricingLabel($item->service_pricing_type) }}
+                                            </small>
+                                        @else
+                                            <small class="text-muted d-block">Harga dasar per 3 hari</small>
+                                        @endif
+                                    </td>
                                     <td>
                                         @if($item->is_active)
                                             <span class="badge bg-success">Aktif</span>
@@ -98,15 +186,16 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr>
-                                    <td colspan="10" class="text-center text-muted py-4">
-                                        Belum ada data item.
-                                    </td>
-                                </tr>
+                                <x-admin.table-empty
+                                    colspan="10"
+                                    message="Belum ada data item."
+                                />
                             @endforelse
                         </tbody>
                     </table>
                 </div>
+
+                <x-admin.table-pagination :paginator="$items" />
             </div>
         </div>
     </section>

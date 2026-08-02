@@ -4,14 +4,14 @@ namespace App\Services;
 
 class RentalTermsService
 {
-    public const VERSION = 'quin-salon-rental-terms-v1';
+    public const VERSION = 'quin-salon-rental-and-service-terms-v2';
 
     public function rules(): array
     {
         return [
             [
                 'title' => 'Data pemesanan harus benar',
-                'description' => 'Customer wajib mengisi nama, nomor WhatsApp, tanggal acara, dan tanggal sewa dengan benar agar admin dapat memproses pesanan.',
+                'description' => 'Customer wajib mengisi identitas, tanggal acara, tanggal sewa barang, atau jadwal jasa rias sesuai jenis pesanannya.',
             ],
             [
                 'title' => 'Pesanan diproses setelah pembayaran/konfirmasi',
@@ -35,7 +35,11 @@ class RentalTermsService
             ],
             [
                 'title' => 'Perubahan jadwal wajib dikonfirmasi',
-                'description' => 'Perubahan tanggal sewa, tanggal acara, atau kebutuhan lainnya wajib dikonfirmasi kepada admin terlebih dahulu.',
+                'description' => 'Perubahan tanggal sewa barang, tanggal acara, tanggal/jam jasa rias, lokasi, atau jumlah orang wajib dikonfirmasi kepada admin terlebih dahulu.',
+            ],
+            [
+                'title' => 'Keterlambatan layanan dapat memengaruhi jadwal',
+                'description' => 'Customer jasa rias wajib hadir atau siap di lokasi sesuai jadwal agar tidak mengganggu slot customer berikutnya.',
             ],
             [
                 'title' => 'Admin berhak membatalkan pesanan bermasalah',
@@ -48,14 +52,14 @@ class RentalTermsService
     {
         return [
             'version' => self::VERSION,
-            'accepted_label' => 'Saya menyetujui aturan sewa, pengembalian barang, denda keterlambatan, dan tanggung jawab kerusakan/hilang.',
+            'accepted_label' => 'Saya menyetujui aturan sewa barang dan/atau jadwal jasa rias sesuai rincian pesanan.',
             'rules' => $this->rules(),
         ];
     }
 
     public function normalizeSnapshot(?array $snapshot): array
     {
-        if (!$snapshot || !isset($snapshot['rules'])) {
+        if (! $snapshot || ! isset($snapshot['rules'])) {
             return $this->snapshot();
         }
 

@@ -108,7 +108,11 @@ Route::post('/midtrans/notification', [PaymentController::class, 'midtransNotifi
 |--------------------------------------------------------------------------
 */
 
-Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
+Route::middleware([
+    'auth',
+    'role:admin',
+    'cache.headers:no_store;no_cache;must_revalidate;max_age=0;private',
+])->prefix('admin')->group(function () {
 
     /*
     |--------------------------------------------------------------------------

@@ -17,12 +17,6 @@
     $inactiveRules = (int) ($stats['inactive'] ?? 0);
     $defaultRules = (int) ($stats['default_active'] ?? 0);
 
-    /*
-     * Aman digunakan untuk Collection maupun paginator.
-     */
-    $displayedRuleCount = method_exists($ruleList, 'total')
-        ? $ruleList->total()
-        : $ruleList->count();
 @endphp
 
 <div class="page-heading">
@@ -166,18 +160,65 @@
                         </h4>
 
                         <p class="text-muted small mb-0">
-                            Rule aktif ditampilkan lebih dahulu, kemudian
-                            diurutkan berdasarkan prioritas.
+                            Data rule terbaru ditampilkan lebih dahulu.
+                            Nilai prioritas tetap digunakan oleh rule engine.
                         </p>
                     </div>
 
-                    <span class="badge bg-light text-dark border">
-                        {{ $displayedRuleCount }} data
-                    </span>
                 </div>
             </div>
 
             <div class="card-body">
+                <x-admin.table-controls
+                    :action="route('recommendation-rules.index')"
+                    :paginator="$ruleList"
+                    search-placeholder="Kode, nama, kondisi, atau paket"
+                    search-id="rules-search"
+                    per-page-id="rules-per-page"
+                    filter-id="rules-filters"
+                >
+                    <div class="admin-table-filter-field admin-table-filter-wide">
+                        <label for="rules-bundle" class="form-label">
+                            Output Paket
+                        </label>
+                        <select
+                            id="rules-bundle"
+                            name="bundle_id"
+                            class="form-select"
+                        >
+                            <option value="">Semua paket</option>
+                            @foreach($bundleFilters as $bundleFilter)
+                                <option
+                                    value="{{ $bundleFilter->id }}"
+                                    @selected((int) request('bundle_id') === (int) $bundleFilter->id)
+                                >
+                                    {{ $bundleFilter->bundle_code }}
+                                    — {{ $bundleFilter->bundle_name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="admin-table-filter-field">
+                        <label for="rules-status" class="form-label">
+                            Status
+                        </label>
+                        <select
+                            id="rules-status"
+                            name="is_active"
+                            class="form-select"
+                        >
+                            <option value="">Semua status</option>
+                            <option value="1" @selected(request('is_active') === '1')>
+                                Aktif
+                            </option>
+                            <option value="0" @selected(request('is_active') === '0')>
+                                Nonaktif
+                            </option>
+                        </select>
+                    </div>
+                </x-admin.table-controls>
+
                 <div class="table-responsive">
                     <table class="table table-striped table-hover align-middle mb-0">
                         <thead>
@@ -443,61 +484,49 @@
                                                     </button>
                                                 </form>
                                             @else
-                                                <a
-                                                    href="{{ route(
-                                                        'recommendation-rules.edit',
+                                                <form
+                                                    action="{{ route(
+                                                        'recommendation-rules.activate',
                                                         $rule->id
                                                     ) }}"
-                                                    class="btn btn-sm btn-success"
-                                                    title="Aktifkan kembali melalui halaman edit"
+                                                    method="POST"
+                                                    onsubmit="return confirm('Aktifkan kembali rule ini?')"
                                                 >
-                                                    <i class="bi bi-arrow-counterclockwise"></i>
-                                                </a>
+                                                    @csrf
+                                                    @method('PATCH')
+
+                                                    <button
+                                                        type="submit"
+                                                        class="btn btn-sm btn-success"
+                                                        title="Aktifkan kembali rule"
+                                                    >
+                                                        <i class="bi bi-arrow-counterclockwise"></i>
+                                                    </button>
+                                                </form>
                                             @endif
                                         </div>
                                     </td>
                                 </tr>
                             @empty
-                                <tr>
-                                    <td
-                                        colspan="7"
-                                        class="text-center py-5"
+                                <x-admin.table-empty
+                                    colspan="7"
+                                    message="Belum ada rule rekomendasi."
+                                    description="Tambahkan rule pertama untuk memulai basis pengetahuan."
+                                >
+                                    <a
+                                        href="{{ route('recommendation-rules.create') }}"
+                                        class="btn btn-primary btn-sm"
                                     >
-                                        <i class="bi bi-diagram-3 fs-1 text-muted"></i>
-
-                                        <h6 class="mt-3 mb-1">
-                                            Belum ada rule rekomendasi
-                                        </h6>
-
-                                        <p class="text-muted small mb-3">
-                                            Tambahkan rule pertama untuk
-                                            memulai basis pengetahuan.
-                                        </p>
-
-                                        <a
-                                            href="{{ route(
-                                                'recommendation-rules.create'
-                                            ) }}"
-                                            class="btn btn-primary btn-sm"
-                                        >
-                                            Tambah Rule
-                                        </a>
-                                    </td>
-                                </tr>
+                                        <i class="bi bi-plus-lg me-1"></i>
+                                        Tambah Rule
+                                    </a>
+                                </x-admin.table-empty>
                             @endforelse
                         </tbody>
                     </table>
                 </div>
 
-                {{-- PAGINATION, JIKA CONTROLLER MENGGUNAKAN PAGINATE --}}
-                @if(
-                    method_exists($ruleList, 'hasPages')
-                    && $ruleList->hasPages()
-                )
-                    <div class="d-flex justify-content-end mt-4">
-                        {{ $ruleList->links() }}
-                    </div>
-                @endif
+                <x-admin.table-pagination :paginator="$ruleList" />
 
                 <div class="alert alert-info mt-4 mb-0">
                     <strong>Catatan:</strong>

@@ -47,4 +47,9 @@ class RecommendationRule extends Model
     {
         return $query->where('is_active', true);
     }
+
+    public function recommendationHistories()
+    {
+        return $this->hasMany(RecommendationHistory::class);
+    }
 }

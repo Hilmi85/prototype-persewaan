@@ -7,11 +7,81 @@
     $cartItems = collect($cartItems ?? []);
     $rentalDates = $rentalDates ?? session('rental_dates');
     $contact = $contact ?? null;
+    $recommendationInput = session('recommendation_input', []);
+    $hasRentalItems = $hasRentalItems ?? $cartItems->contains(
+        fn ($cartItem) => !($cartItem['is_service'] ?? false)
+    );
+    $hasServiceItems = $hasServiceItems ?? $cartItems->contains(
+        fn ($cartItem) => (bool) ($cartItem['is_service'] ?? false)
+    );
+    $firstServiceItem = $cartItems->first(
+        fn ($cartItem) => (bool) ($cartItem['is_service'] ?? false)
+    );
+    $latestServiceDate = $cartItems
+        ->where('is_service', true)
+        ->pluck('service_date')
+        ->filter()
+        ->sort()
+        ->last();
 
     $rentalStartValue = old('rental_start', $rentalDates['rental_start'] ?? '');
     $rentalEndValue = old('rental_end', $rentalDates['rental_end'] ?? '');
-    $eventDateValue = old('event_date', $rentalStartValue);
-    $makeupDateValue = old('makeup_date');
+    $eventDateDefault = collect([
+        $recommendationInput['tanggal_mulai_sewa'] ?? null,
+        $rentalStartValue ?: null,
+        $latestServiceDate,
+    ])->filter()->sort()->last() ?? '';
+    $eventDateValue = old(
+        'event_date',
+        $eventDateDefault
+    );
+    if (!$eventDateValue && $firstServiceItem) {
+        $eventDateValue = $firstServiceItem['service_date'] ?? '';
+    }
+    $makeupDateValue = old(
+        'makeup_date',
+        $firstServiceItem['service_date'] ?? ''
+    );
+    $selectedEventType = (string) old(
+        'jenis_acara',
+        $recommendationInput['jenis_acara'] ?? ''
+    );
+    $selectedAdat = (string) old(
+        'kategori_adat',
+        $recommendationInput['kategori_adat'] ?? 'Tidak Ada'
+    );
+    $selectedGender = (string) old(
+        'gender',
+        $recommendationInput['gender'] ?? 'Tidak Ditentukan'
+    );
+    $selectedBudget = (string) old(
+        'budget',
+        $recommendationInput['budget'] ?? 'Custom'
+    );
+    $selectedButuhRias = (string) old(
+        'butuh_rias',
+        ($recommendationInput['butuh_rias'] ?? $hasServiceItems) ? '1' : '0'
+    );
+    $selectedPaymentMethod = (string) old('payment_method', 'tunai');
+    $eventLocationValue = old(
+        'event_location',
+        $recommendationInput['lokasi_acara'] ?? auth()->user()?->address
+    );
+    $usesAdat = in_array(
+        $selectedEventType,
+        $formOptions['kategoriAdatRelevantEvents'] ?? [],
+        true
+    );
+    $usesGender = in_array(
+        $selectedEventType,
+        $formOptions['genderRelevantEvents'] ?? [],
+        true
+    );
+    $usesMakeup = in_array(
+        $selectedEventType,
+        $formOptions['butuhRiasRelevantEvents'] ?? [],
+        true
+    );
 
     $rentalTermsService = app(\App\Services\RentalTermsService::class);
     $rentalTerms = $rentalTermsService->rules();
@@ -21,6 +91,16 @@
     $totalQuantity = $cartItems->sum(function ($cartItem) {
         return max(1, (int) ($cartItem['quantity'] ?? 1));
     });
+    $rentalItemCount = $cartItems->where('is_service', false)->count();
+    $serviceItemCount = $cartItems->where('is_service', true)->count();
+    $grandTotal = (int) ($quote['grand_total'] ?? $subtotal ?? 0);
+    $qrisAvailable = $grandTotal > 0;
+    if (!$qrisAvailable && $selectedPaymentMethod === 'qris') {
+        $selectedPaymentMethod = 'tunai';
+    }
+    $cartModeLabel = $hasRentalItems && $hasServiceItems
+        ? 'Barang sewaan & jasa rias'
+        : ($hasServiceItems ? 'Jasa rias' : 'Barang sewaan');
 
     $formatPrice = function ($value) {
         return 'Rp' . number_format((float) ($value ?? 0), 0, ',', '.');
@@ -43,7 +123,7 @@
                     </h1>
 
                     <p class="hero-copy text-white-soft mb-4">
-                        Isi data customer, jadwal acara, jadwal sewa, dan metode pembayaran sebelum pesanan diproses.
+                        Isi data customer, jadwal acara, dan metode pembayaran. Jadwal barang serta jasa rias tetap diproses dengan aturan masing-masing.
                     </p>
 
                     <div class="d-flex flex-wrap gap-2 mb-5">
@@ -101,7 +181,7 @@
                         <div class="bg-brand-gradient rounded-brand p-4 text-white mb-4">
                             <small class="text-white-muted d-block mb-1">Grand total</small>
                             <div class="display-6 fw-bold mb-0">
-                                {{ $formatPrice($subtotal ?? 0) }}
+                                {{ $formatPrice($grandTotal) }}
                             </div>
                         </div>
 
@@ -112,7 +192,11 @@
 
                         <div class="d-flex gap-3 mb-3">
                             <span class="badge bg-brand rounded-pill align-self-start px-3 py-2">2</span>
-                            <p class="text-soft small mb-0">Pastikan tanggal acara berada dalam rentang sewa.</p>
+                            <p class="text-soft small mb-0">
+                                {{ $hasRentalItems
+                                    ? 'Pastikan tanggal acara berada dalam rentang sewa barang.'
+                                    : 'Pastikan tanggal acara sesuai dengan jadwal jasa rias.' }}
+                            </p>
                         </div>
 
                         <div class="d-flex gap-3 mb-3">
@@ -122,7 +206,12 @@
 
                         <div class="d-flex gap-3">
                             <span class="badge bg-brand rounded-pill align-self-start px-3 py-2">4</span>
-                            <p class="text-soft small mb-0">Setujui aturan sewa sebelum membuat pesanan.</p>
+                            <p class="text-soft small mb-0">Setujui ketentuan pesanan sebelum membuat pesanan.</p>
+                        </div>
+
+                        <div class="d-flex justify-content-between gap-3 pt-3 mt-3 border-top">
+                            <span class="text-soft small">Jenis checkout</span>
+                            <strong class="text-brand-dark small text-end">{{ $cartModeLabel }}</strong>
                         </div>
                     </div>
                 </div>
@@ -160,8 +249,10 @@
             </div>
         @endif
 
-        <form action="{{ route('checkout.cart.store') }}" method="POST">
+        <form id="cartCheckoutForm" action="{{ route('checkout.cart.store') }}" method="POST">
             @csrf
+            <input type="hidden" name="checkout_token" value="{{ $checkoutToken }}">
+            <input type="hidden" name="quantity" value="1">
 
             <div class="row g-4 align-items-start">
                 <div class="col-lg-7">
@@ -181,60 +272,73 @@
 
                             <div class="row g-3">
                                 <div class="col-md-6">
-                                    <label class="form-label fw-bold text-brand-dark">
+                                    <label for="checkout_fullname" class="form-label fw-bold text-brand-dark">
                                         Nama Lengkap <span class="text-danger">*</span>
                                     </label>
                                     <input type="text"
                                            name="fullname"
-                                           value="{{ old('fullname') }}"
-                                           class="form-control rounded-pill py-3"
+                                           id="checkout_fullname"
+                                           value="{{ old('fullname', auth()->user()?->fullname) }}"
+                                           maxlength="255"
+                                           autocomplete="name"
+                                           class="form-control rounded-pill py-3 @error('fullname') is-invalid @enderror"
                                            placeholder="Masukkan nama lengkap"
                                            required>
+                                    @error('fullname')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
                                 </div>
 
                                 <div class="col-md-6">
-                                    <label class="form-label fw-bold text-brand-dark">
+                                    <label for="checkout_phone" class="form-label fw-bold text-brand-dark">
                                         No. WhatsApp <span class="text-danger">*</span>
                                     </label>
                                     <input type="text"
                                            name="phone"
-                                           value="{{ old('phone') }}"
-                                           class="form-control rounded-pill py-3"
+                                           id="checkout_phone"
+                                           value="{{ old('phone', auth()->user()?->phone) }}"
+                                           maxlength="30"
+                                           autocomplete="tel"
+                                           inputmode="tel"
+                                           class="form-control rounded-pill py-3 @error('phone') is-invalid @enderror"
                                            placeholder="Contoh: 08123456789"
                                            required>
+                                    @error('phone')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
                                 </div>
 
                                 <div class="col-md-6">
-                                    <label class="form-label fw-bold text-brand-dark">
+                                    <label for="checkout_email" class="form-label fw-bold text-brand-dark">
                                         Email
                                     </label>
                                     <input type="email"
                                            name="email"
-                                           value="{{ old('email') }}"
-                                           class="form-control rounded-pill py-3"
+                                           id="checkout_email"
+                                           value="{{ old('email', auth()->user()?->email) }}"
+                                           maxlength="255"
+                                           autocomplete="email"
+                                           class="form-control rounded-pill py-3 @error('email') is-invalid @enderror"
                                            placeholder="nama@email.com">
+                                    @error('email')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
                                 </div>
 
                                 <div class="col-md-6">
-                                    <label class="form-label fw-bold text-brand-dark">
-                                        Gender Customer
-                                    </label>
-                                    <select name="gender" class="form-select rounded-pill py-3">
-                                        <option value="">Pilih gender</option>
-                                        <option value="Laki-laki" {{ old('gender') == 'Laki-laki' ? 'selected' : '' }}>Laki-laki</option>
-                                        <option value="Perempuan" {{ old('gender') == 'Perempuan' ? 'selected' : '' }}>Perempuan</option>
-                                        <option value="Unisex" {{ old('gender') == 'Unisex' ? 'selected' : '' }}>Unisex</option>
-                                    </select>
-                                </div>
-
-                                <div class="col-12">
-                                    <label class="form-label fw-bold text-brand-dark">
-                                        Alamat
+                                    <label for="checkout_address" class="form-label fw-bold text-brand-dark">
+                                        Alamat Customer
                                     </label>
                                     <textarea name="address"
-                                              class="form-control rounded-brand"
+                                              id="checkout_address"
+                                              maxlength="2000"
+                                              autocomplete="street-address"
+                                              class="form-control rounded-brand @error('address') is-invalid @enderror"
                                               rows="3"
-                                              placeholder="Alamat lengkap customer">{{ old('address') }}</textarea>
+                                              placeholder="Alamat domisili customer">{{ old('address', auth()->user()?->address) }}</textarea>
+                                    @error('address')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
                                 </div>
                             </div>
                         </div>
@@ -251,124 +355,237 @@
                             </h3>
 
                             <p class="text-soft mb-4">
-                                Tanggal acara harus berada di dalam rentang tanggal sewa agar booking valid.
+                                Jadwal sewa barang dan jadwal jasa rias diproses dengan aturan yang berbeda.
                             </p>
 
-                            @if($rentalDates)
+                            @if($hasRentalItems && $rentalDates)
                                 <div class="alert alert-success rounded-brand">
                                     <i class="fa fa-circle-check me-2"></i>
-                                    Tanggal dari keranjang:
+                                    Jadwal sewa barang:
                                     {{ \Carbon\Carbon::parse($rentalDates['rental_start'])->format('d-m-Y') }}
                                     sampai
                                     {{ \Carbon\Carbon::parse($rentalDates['rental_end'])->format('d-m-Y') }}.
                                 </div>
-                            @else
+                            @elseif($hasRentalItems)
                                 <div class="alert alert-warning rounded-brand">
                                     <i class="fa fa-triangle-exclamation me-2"></i>
                                     Tanggal sewa belum ditemukan. Silakan kembali ke keranjang untuk mengatur tanggal.
                                 </div>
                             @endif
 
+                            @if($hasServiceItems)
+                                <div class="alert alert-success rounded-brand">
+                                    <i class="fa fa-calendar-check me-2"></i>
+                                    Jadwal jasa rias telah dipilih dari halaman detail layanan dan ditampilkan kembali pada ringkasan.
+                                    <div class="small mt-2">
+                                        Jika tanggal, jam, atau lokasi belum tepat, kembali ke
+                                        <a href="{{ route('cart.index') }}" class="alert-link">keranjang</a>
+                                        untuk menghapus jadwal lama, lalu pilih ulang layanan.
+                                    </div>
+                                </div>
+                            @endif
+
                             <div class="row g-3">
                                 <div class="col-md-6">
-                                    <label class="form-label fw-bold text-brand-dark">
-                                        Jenis Acara
+                                    <label for="cart_jenis_acara" class="form-label fw-bold text-brand-dark">
+                                        Jenis Acara <span class="text-danger">*</span>
                                     </label>
-                                    <input type="text"
-                                           name="jenis_acara"
-                                           value="{{ old('jenis_acara') }}"
-                                           class="form-control rounded-pill py-3"
-                                           placeholder="Contoh: Pernikahan, Wisuda">
-                                </div>
-
-                                <div class="col-md-6">
-                                    <label class="form-label fw-bold text-brand-dark">
-                                        Kategori Adat
-                                    </label>
-                                    <input type="text"
-                                           name="kategori_adat"
-                                           value="{{ old('kategori_adat') }}"
-                                           class="form-control rounded-pill py-3"
-                                           placeholder="Contoh: Jawa, Sunda, Bali">
-                                </div>
-
-                                <div class="col-md-6">
-                                    <label class="form-label fw-bold text-brand-dark">
-                                        Budget
-                                    </label>
-                                    <select name="budget" class="form-select rounded-pill py-3">
-                                        <option value="">Pilih budget</option>
-                                        <option value="Rendah" {{ old('budget') == 'Rendah' ? 'selected' : '' }}>Rendah</option>
-                                        <option value="Sedang" {{ old('budget') == 'Sedang' ? 'selected' : '' }}>Sedang</option>
-                                        <option value="Tinggi" {{ old('budget') == 'Tinggi' ? 'selected' : '' }}>Tinggi</option>
+                                    <select
+                                        name="jenis_acara"
+                                        id="cart_jenis_acara"
+                                        class="form-select rounded-pill py-3 @error('jenis_acara') is-invalid @enderror"
+                                        required
+                                    >
+                                        <option value="">Pilih jenis acara</option>
+                                        @foreach(($formOptions['jenisAcara'] ?? []) as $option)
+                                            <option value="{{ $option }}" @selected($selectedEventType === $option)>
+                                                {{ $option }}
+                                            </option>
+                                        @endforeach
                                     </select>
+                                    @error('jenis_acara')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
                                 </div>
 
                                 <div class="col-md-6">
-                                    <label class="form-label fw-bold text-brand-dark">
-                                        Butuh Rias? <span class="text-danger">*</span>
-                                    </label>
-                                    <select name="butuh_rias" class="form-select rounded-pill py-3" required>
-                                        <option value="1" {{ old('butuh_rias', '1') == '1' ? 'selected' : '' }}>Ya</option>
-                                        <option value="0" {{ old('butuh_rias') == '0' ? 'selected' : '' }}>Tidak</option>
-                                    </select>
-                                </div>
-
-                                <div class="col-md-6">
-                                    <label class="form-label fw-bold text-brand-dark">
+                                    <label for="checkout_event_date" class="form-label fw-bold text-brand-dark">
                                         Tanggal Acara <span class="text-danger">*</span>
                                     </label>
-                                    <input type="date"
-                                           name="event_date"
-                                           value="{{ $eventDateValue }}"
-                                           min="{{ $todayDate }}"
-                                           class="form-control rounded-pill py-3"
-                                           required>
-                                </div>
-
-                                <div class="col-md-6">
-                                    <label class="form-label fw-bold text-brand-dark">
-                                        Tanggal Makeup
-                                    </label>
-                                    <input type="date"
-                                           name="makeup_date"
-                                           value="{{ $makeupDateValue }}"
-                                           min="{{ $todayDate }}"
-                                           class="form-control rounded-pill py-3">
-                                </div>
-
-                                <div class="col-md-6">
-                                    <label class="form-label fw-bold text-brand-dark">
-                                        Mulai Sewa <span class="text-danger">*</span>
-                                    </label>
-                                    <input type="date"
-                                           name="rental_start"
-                                           value="{{ $rentalStartValue }}"
-                                           min="{{ $todayDate }}"
-                                           class="form-control rounded-pill py-3"
-                                           required>
-                                </div>
-
-                                <div class="col-md-6">
-                                    <label class="form-label fw-bold text-brand-dark">
-                                        Selesai Sewa <span class="text-danger">*</span>
-                                    </label>
-                                    <input type="date"
-                                           name="rental_end"
-                                           value="{{ $rentalEndValue }}"
-                                           min="{{ $todayDate }}"
-                                           class="form-control rounded-pill py-3"
-                                           required>
+                                    <input
+                                        type="date"
+                                        name="event_date"
+                                        id="checkout_event_date"
+                                        value="{{ $eventDateValue }}"
+                                        min="{{ $todayDate }}"
+                                        data-service-min-date="{{ $latestServiceDate }}"
+                                        class="form-control rounded-pill py-3 @error('event_date') is-invalid @enderror"
+                                        required
+                                    >
+                                    @error('event_date')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
                                 </div>
 
                                 <div class="col-12">
-                                    <label class="form-label fw-bold text-brand-dark">
-                                        Catatan
+                                    <label for="checkout_event_location" class="form-label fw-bold text-brand-dark">
+                                        Lokasi Acara <span class="text-danger">*</span>
                                     </label>
-                                    <textarea name="notes"
-                                              class="form-control rounded-brand"
-                                              rows="3"
-                                              placeholder="Catatan tambahan untuk admin">{{ old('notes') }}</textarea>
+                                    <textarea
+                                        name="event_location"
+                                        id="checkout_event_location"
+                                        rows="2"
+                                        maxlength="2000"
+                                        class="form-control rounded-brand @error('event_location') is-invalid @enderror"
+                                        placeholder="Contoh: Gedung Serbaguna Jombang atau Quin Salon"
+                                        required
+                                    >{{ $eventLocationValue }}</textarea>
+                                    @error('event_location')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
+                                    <small class="text-soft d-block mt-2">
+                                        Lokasi acara berbeda dari alamat domisili customer.
+                                    </small>
+                                </div>
+
+                                <input type="hidden" name="makeup_date" value="{{ $makeupDateValue }}">
+
+                                @if($hasRentalItems)
+                                    <div class="col-md-6">
+                                        <label for="checkout_rental_start" class="form-label fw-bold text-brand-dark">
+                                            Mulai Sewa Barang <span class="text-danger">*</span>
+                                        </label>
+                                        <input
+                                            type="date"
+                                            name="rental_start"
+                                            id="checkout_rental_start"
+                                            value="{{ $rentalStartValue }}"
+                                            min="{{ $todayDate }}"
+                                            class="form-control rounded-pill py-3 @error('rental_start') is-invalid @enderror"
+                                            required
+                                        >
+                                        @error('rental_start')
+                                            <div class="invalid-feedback">{{ $message }}</div>
+                                        @enderror
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label for="checkout_rental_end" class="form-label fw-bold text-brand-dark">
+                                            Selesai Sewa Barang <span class="text-danger">*</span>
+                                        </label>
+                                        <input
+                                            type="date"
+                                            name="rental_end"
+                                            id="checkout_rental_end"
+                                            value="{{ $rentalEndValue }}"
+                                            min="{{ $todayDate }}"
+                                            class="form-control rounded-pill py-3 @error('rental_end') is-invalid @enderror"
+                                            required
+                                        >
+                                        @error('rental_end')
+                                            <div class="invalid-feedback">{{ $message }}</div>
+                                        @enderror
+                                    </div>
+                                @endif
+
+                                <div class="col-md-6 {{ $usesAdat ? '' : 'd-none' }}" id="checkoutAdatField">
+                                    <label for="cart_kategori_adat" class="form-label fw-bold text-brand-dark">
+                                        Kategori Adat <span class="text-danger">*</span>
+                                    </label>
+                                    <select
+                                        name="kategori_adat"
+                                        id="cart_kategori_adat"
+                                        class="form-select rounded-pill py-3 @error('kategori_adat') is-invalid @enderror"
+                                        @if($usesAdat) required @endif
+                                    >
+                                        <option value="">Pilih kategori adat</option>
+                                        @foreach(($formOptions['kategoriAdat'] ?? []) as $option)
+                                            <option value="{{ $option }}" @selected($selectedAdat === $option)>
+                                                {{ $option }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                    @error('kategori_adat')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
+                                </div>
+
+                                <div class="col-md-6 {{ $usesGender ? '' : 'd-none' }}" id="checkoutGenderField">
+                                    <label for="checkout_gender" class="form-label fw-bold text-brand-dark">
+                                        Gender Target <span class="text-danger">*</span>
+                                    </label>
+                                    <select
+                                        name="gender"
+                                        id="checkout_gender"
+                                        class="form-select rounded-pill py-3 @error('gender') is-invalid @enderror"
+                                        @if($usesGender) required @endif
+                                    >
+                                        @foreach(($formOptions['gender'] ?? []) as $option)
+                                            <option value="{{ $option }}" @selected($selectedGender === $option)>
+                                                {{ $option }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                    @error('gender')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
+                                </div>
+
+                                <div class="col-md-6 {{ $usesMakeup ? '' : 'd-none' }}" id="checkoutMakeupField">
+                                    <label for="checkout_butuh_rias" class="form-label fw-bold text-brand-dark">
+                                        Membutuhkan Jasa Rias? <span class="text-danger">*</span>
+                                    </label>
+                                    <select
+                                        name="butuh_rias"
+                                        id="checkout_butuh_rias"
+                                        class="form-select rounded-pill py-3 @error('butuh_rias') is-invalid @enderror"
+                                        @if($usesMakeup) required @endif
+                                    >
+                                        <option value="1" @selected($selectedButuhRias === '1')>Ya</option>
+                                        <option value="0" @selected($selectedButuhRias === '0')>Tidak</option>
+                                    </select>
+                                    @error('butuh_rias')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label for="checkout_budget" class="form-label fw-bold text-brand-dark">
+                                        Kategori Budget <span class="text-danger">*</span>
+                                    </label>
+                                    <select
+                                        name="budget"
+                                        id="checkout_budget"
+                                        class="form-select rounded-pill py-3 @error('budget') is-invalid @enderror"
+                                        required
+                                    >
+                                        <option value="">Pilih kategori budget</option>
+                                        @foreach(($formOptions['budget'] ?? []) as $option)
+                                            <option value="{{ $option }}" @selected($selectedBudget === $option)>
+                                                {{ $option }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                    @error('budget')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
+                                </div>
+
+                                <div class="col-12">
+                                    <label for="checkout_notes" class="form-label fw-bold text-brand-dark">
+                                        Catatan Pesanan
+                                    </label>
+                                    <textarea
+                                        name="notes"
+                                        id="checkout_notes"
+                                        class="form-control rounded-brand @error('notes') is-invalid @enderror"
+                                        rows="3"
+                                        maxlength="5000"
+                                        placeholder="Catatan ukuran, kebutuhan acara, atau informasi tambahan untuk admin"
+                                    >{{ old('notes', $recommendationInput['catatan_customer'] ?? '') }}</textarea>
+                                    @error('notes')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
                                 </div>
                             </div>
                         </div>
@@ -384,14 +601,54 @@
                                 Metode Pembayaran
                             </h3>
 
+                            <p class="text-soft mb-4">
+                                Pilih satu metode pembayaran. Nominal selalu diambil dari total resmi backend.
+                            </p>
+
                             <div class="mb-4">
-                                <label class="form-label fw-bold text-brand-dark">
-                                    Pembayaran <span class="text-danger">*</span>
+                                <label for="checkout_payment_method" class="form-label fw-bold text-brand-dark">
+                                    Metode Pembayaran <span class="text-danger">*</span>
                                 </label>
-                                <select name="payment_method" class="form-select rounded-pill py-3" required>
-                                    <option value="tunai" {{ old('payment_method', 'tunai') == 'tunai' ? 'selected' : '' }}>Tunai</option>
-                                    <option value="qris" {{ old('payment_method') == 'qris' ? 'selected' : '' }}>QRIS</option>
+                                <select
+                                    name="payment_method"
+                                    id="checkout_payment_method"
+                                    class="form-select rounded-pill py-3 @error('payment_method') is-invalid @enderror"
+                                    required
+                                >
+                                    <option value="tunai" @selected($selectedPaymentMethod === 'tunai')>
+                                        Tunai / Cash &mdash; dikonfirmasi admin
+                                    </option>
+                                    <option
+                                        value="qris"
+                                        @selected($selectedPaymentMethod === 'qris')
+                                        @disabled(!$qrisAvailable)
+                                    >
+                                        QRIS Midtrans
+                                        {{ $qrisAvailable
+                                            ? '— bayar setelah order dibuat'
+                                            : '— belum tersedia untuk total Rp0' }}
+                                    </option>
                                 </select>
+                                @error('payment_method')
+                                    <div class="invalid-feedback">{{ $message }}</div>
+                                @enderror
+                                <small id="checkoutPaymentHelp" class="text-soft d-block mt-2">
+                                    {{ $selectedPaymentMethod === 'qris'
+                                        ? 'Setelah order dibuat, halaman pembayaran QRIS Midtrans akan tersedia.'
+                                        : ($qrisAvailable
+                                            ? 'Pembayaran tunai akan diverifikasi oleh admin Quin Salon.'
+                                            : 'Total Rp0 memerlukan konfirmasi admin dan tidak dapat dibayar melalui QRIS.') }}
+                                </small>
+                            </div>
+
+                            <div class="d-flex align-items-center justify-content-between gap-3 mb-3">
+                                <div>
+                                    <h5 class="fw-bold text-brand-dark mb-1">Ketentuan Pesanan</h5>
+                                    <small class="text-soft">Buka setiap bagian jika membutuhkan penjelasan lengkap.</small>
+                                </div>
+                                <span class="badge badge-soft-brand rounded-pill">
+                                    {{ count($rentalTerms) }} ketentuan
+                                </span>
                             </div>
 
                             <div class="accordion mb-4" id="rentalTermsAccordionCart">
@@ -421,7 +678,7 @@
                             </div>
 
                             <div class="form-check">
-                                <input class="form-check-input"
+                                <input class="form-check-input @error('agree_terms') is-invalid @enderror"
                                        type="checkbox"
                                        name="agree_terms"
                                        value="1"
@@ -430,8 +687,11 @@
                                        required>
 
                                 <label class="form-check-label" for="agreeTermsCart">
-                                    Saya menyetujui aturan sewa dan ketentuan pembayaran Quin Salon.
+                                    {{ $rentalTermsService->snapshot()['accepted_label'] }}
                                 </label>
+                                @error('agree_terms')
+                                    <div class="invalid-feedback">{{ $message }}</div>
+                                @enderror
                             </div>
                         </div>
                     </div>
@@ -449,11 +709,25 @@
                                     Item Checkout
                                 </h4>
 
+                                <div class="d-flex flex-wrap gap-2 mb-4">
+                                    @if($rentalItemCount > 0)
+                                        <span class="badge bg-white text-brand-dark border rounded-pill px-3 py-2">
+                                            <i class="fa fa-shirt me-1"></i>{{ $rentalItemCount }} barang sewaan
+                                        </span>
+                                    @endif
+                                    @if($serviceItemCount > 0)
+                                        <span class="badge bg-white text-brand-dark border rounded-pill px-3 py-2">
+                                            <i class="fa fa-wand-magic-sparkles me-1"></i>{{ $serviceItemCount }} jasa rias
+                                        </span>
+                                    @endif
+                                </div>
+
                                 <div class="vstack gap-3 mb-4">
                                     @foreach($cartItems as $cartItem)
                                         @php
                                             $item = $cartItem['item'];
                                             $variant = $cartItem['variant'] ?? null;
+                                            $isService = (bool) ($cartItem['is_service'] ?? false);
                                             $itemImage = $item->img ? asset('img_item_upload/' . $item->img) : asset('img_item_upload/default.jpg');
                                         @endphp
 
@@ -479,11 +753,42 @@
                                                         </strong>
                                                     </div>
 
-                                                    <small class="text-soft d-block">
-                                                        Qty {{ $cartItem['quantity'] }} × {{ $formatPrice($cartItem['price'] ?? 0) }}
-                                                    </small>
+                                                    @if($isService)
+                                                        <small class="text-soft d-block">
+                                                            {{ ($cartItem['pricing_type'] ?? '') === \App\Support\MakeupServiceOptions::PRICING_PER_SESSION
+                                                                ? '1 sesi'
+                                                                : ($cartItem['quantity'].' orang') }}
+                                                            × {{ $formatPrice($cartItem['price'] ?? 0) }}
+                                                        </small>
+                                                        <small class="text-soft d-block">
+                                                            {{ \Carbon\Carbon::parse($cartItem['service_date'])->format('d-m-Y') }}
+                                                            pukul {{ $cartItem['service_time'] }} WIB
+                                                        </small>
+                                                        <small class="text-soft d-block">
+                                                            {{ \App\Support\MakeupServiceOptions::locationLabel($cartItem['service_location_type'] ?? null) }}
+                                                        </small>
+                                                        @if(!empty($cartItem['service_location_address']))
+                                                            <small class="text-soft d-block">
+                                                                {{ $cartItem['service_location_address'] }}
+                                                            </small>
+                                                        @endif
+                                                        @if(!empty($cartItem['service_notes']))
+                                                            <small class="text-soft d-block mt-1">
+                                                                Catatan: {{ $cartItem['service_notes'] }}
+                                                            </small>
+                                                        @endif
+                                                    @else
+                                                        <small class="text-soft d-block">
+                                                            {{ $cartItem['quantity'] }} item × {{ $formatPrice($cartItem['price'] ?? 0) }}
+                                                            × {{ $cartItem['rental_periods'] ?? 1 }} periode
+                                                        </small>
+                                                        <small class="text-soft d-block">
+                                                            {{ $cartItem['rental_days'] ?? 1 }} hari sewa;
+                                                            maksimal 3 hari per periode
+                                                        </small>
+                                                    @endif
 
-                                                    @if($variant)
+                                                    @if(!$isService && $variant)
                                                         <small class="text-soft d-block">
                                                             Varian:
                                                             {{ $variant->size ?? '-' }}
@@ -491,7 +796,7 @@
                                                                 / {{ $variant->color }}
                                                             @endif
                                                         </small>
-                                                    @else
+                                                    @elseif(!$isService)
                                                         <small class="text-soft d-block">
                                                             Tanpa varian
                                                         </small>
@@ -513,28 +818,65 @@
                                     <div class="d-flex justify-content-between">
                                         <span class="text-soft">Pajak</span>
                                         <strong class="text-brand-dark">
-                                            Rp0
+                                            {{ $formatPrice($quote['tax'] ?? 0) }}
                                         </strong>
                                     </div>
+
+                                    @if((int) ($quote['deposit_total'] ?? 0) > 0)
+                                        <div class="d-flex justify-content-between mt-2">
+                                            <span class="text-soft">Deposit</span>
+                                            <strong class="text-brand-dark">
+                                                {{ $formatPrice($quote['deposit_total']) }}
+                                            </strong>
+                                        </div>
+                                    @endif
+
+                                    @if((int) ($quote['additional_fee'] ?? 0) > 0)
+                                        <div class="d-flex justify-content-between mt-2">
+                                            <span class="text-soft">Biaya tambahan</span>
+                                            <strong class="text-brand-dark">
+                                                {{ $formatPrice($quote['additional_fee']) }}
+                                            </strong>
+                                        </div>
+                                    @endif
+
+                                    @if((int) ($quote['delivery_fee'] ?? 0) > 0)
+                                        <div class="d-flex justify-content-between mt-2">
+                                            <span class="text-soft">Biaya pengiriman</span>
+                                            <strong class="text-brand-dark">
+                                                {{ $formatPrice($quote['delivery_fee']) }}
+                                            </strong>
+                                        </div>
+                                    @endif
+
+                                    @if((int) ($quote['discount_total'] ?? 0) > 0)
+                                        <div class="d-flex justify-content-between mt-2">
+                                            <span class="text-soft">Diskon</span>
+                                            <strong class="text-success">
+                                                -{{ $formatPrice($quote['discount_total']) }}
+                                            </strong>
+                                        </div>
+                                    @endif
 
                                     <hr>
 
                                     <div class="d-flex justify-content-between align-items-center">
                                         <strong class="text-brand-dark">Total</strong>
                                         <strong class="fs-4 text-brand">
-                                            {{ $formatPrice($subtotal ?? 0) }}
+                                            {{ $formatPrice($grandTotal) }}
                                         </strong>
                                     </div>
                                 </div>
 
                                 <div class="alert alert-warning border-0 rounded-brand mb-4">
                                     <small>
-                                        Setelah pesanan dibuat, sistem akan mengecek ulang stok, menyimpan persetujuan aturan sewa,
-                                        lalu membuat data order, booking, dan pembayaran.
+                                        Setelah pesanan dibuat, sistem mengecek ulang
+                                        {{ $hasRentalItems ? 'stok barang' : 'kapasitas jadwal rias' }},
+                                        menyimpan persetujuan ketentuan, lalu membuat order dan pembayaran.
                                     </small>
                                 </div>
 
-                                <button type="submit" class="btn btn-brand rounded-pill w-100 py-3">
+                                <button type="submit" id="cartCheckoutSubmit" class="btn btn-brand rounded-pill w-100 py-3">
                                     <i class="fa fa-check-circle me-2"></i>Buat Pesanan
                                 </button>
 
@@ -567,23 +909,49 @@
                                 <div class="d-flex justify-content-between gap-3 mb-3">
                                     <span class="text-soft">Tanggal acara</span>
                                     <strong class="text-brand-dark" id="checkoutEventPreview">
-                                        {{ $eventDateValue ?: '-' }}
+                                        {{ $eventDateValue ? \Carbon\Carbon::parse($eventDateValue)->format('d-m-Y') : '-' }}
                                     </strong>
                                 </div>
 
-                                <div class="d-flex justify-content-between gap-3 mb-3">
-                                    <span class="text-soft">Mulai sewa</span>
-                                    <strong class="text-brand-dark" id="checkoutStartPreview">
-                                        {{ $rentalStartValue ?: '-' }}
-                                    </strong>
-                                </div>
+                                @if($hasRentalItems)
+                                    <div class="d-flex justify-content-between gap-3 mb-3">
+                                        <span class="text-soft">Mulai sewa barang</span>
+                                        <strong class="text-brand-dark" id="checkoutStartPreview">
+                                            {{ $rentalStartValue ? \Carbon\Carbon::parse($rentalStartValue)->format('d-m-Y') : '-' }}
+                                        </strong>
+                                    </div>
 
-                                <div class="d-flex justify-content-between gap-3">
-                                    <span class="text-soft">Selesai sewa</span>
-                                    <strong class="text-brand-dark" id="checkoutEndPreview">
-                                        {{ $rentalEndValue ?: '-' }}
-                                    </strong>
-                                </div>
+                                    <div class="d-flex justify-content-between gap-3">
+                                        <span class="text-soft">Selesai sewa barang</span>
+                                        <strong class="text-brand-dark" id="checkoutEndPreview">
+                                            {{ $rentalEndValue ? \Carbon\Carbon::parse($rentalEndValue)->format('d-m-Y') : '-' }}
+                                        </strong>
+                                    </div>
+                                @endif
+
+                                @if($hasServiceItems)
+                                    <hr>
+                                    @foreach(collect($cartItems)->where('is_service', true) as $serviceItem)
+                                        <div class="mb-3">
+                                            <strong class="text-brand-dark d-block">
+                                                {{ $serviceItem['item']->name }}
+                                            </strong>
+                                            <small class="text-soft d-block">
+                                                {{ \Carbon\Carbon::parse($serviceItem['service_date'])->format('d-m-Y') }}
+                                                pukul {{ $serviceItem['service_time'] }} WIB
+                                            </small>
+                                            <small class="text-soft d-block">
+                                                {{ $serviceItem['service_people_count'] }} orang ·
+                                                {{ \App\Support\MakeupServiceOptions::locationLabel($serviceItem['service_location_type'] ?? null) }}
+                                            </small>
+                                            @if(!empty($serviceItem['service_location_address']))
+                                                <small class="text-soft d-block">
+                                                    {{ $serviceItem['service_location_address'] }}
+                                                </small>
+                                            @endif
+                                        </div>
+                                    @endforeach
+                                @endif
                             </div>
                         </div>
                     </div>
@@ -601,23 +969,64 @@ document.addEventListener('DOMContentLoaded', function () {
     const rentalStartInput = document.querySelector('input[name="rental_start"]');
     const rentalEndInput = document.querySelector('input[name="rental_end"]');
     const makeupDateInput = document.querySelector('input[name="makeup_date"]');
+    const checkoutForm = document.getElementById('cartCheckoutForm');
+    const checkoutSubmit = document.getElementById('cartCheckoutSubmit');
+    const eventTypeInput = document.getElementById('cart_jenis_acara');
+    const adatInput = document.getElementById('cart_kategori_adat');
+    const genderInput = document.getElementById('checkout_gender');
+    const makeupInput = document.getElementById('checkout_butuh_rias');
+    const adatField = document.getElementById('checkoutAdatField');
+    const genderField = document.getElementById('checkoutGenderField');
+    const makeupField = document.getElementById('checkoutMakeupField');
+    const paymentMethodInput = document.getElementById('checkout_payment_method');
+    const paymentHelp = document.getElementById('checkoutPaymentHelp');
+    const kategoriAdatRelevantEvents = @json(
+        $formOptions['kategoriAdatRelevantEvents'] ?? []
+    );
+    const genderRelevantEvents = @json(
+        $formOptions['genderRelevantEvents'] ?? []
+    );
+    const makeupRelevantEvents = @json(
+        $formOptions['butuhRiasRelevantEvents'] ?? []
+    );
 
     const eventPreview = document.getElementById('checkoutEventPreview');
     const startPreview = document.getElementById('checkoutStartPreview');
     const endPreview = document.getElementById('checkoutEndPreview');
+    const latestServiceDate = eventDateInput?.dataset.serviceMinDate || '';
+    const qrisAvailable = @json($qrisAvailable);
 
     function setPreview(element, value) {
         if (element) {
-            element.textContent = value || '-';
+            element.textContent = formatDate(value);
         }
     }
 
-    function syncCheckoutDates() {
-        if (rentalStartInput && eventDateInput && rentalStartInput.value) {
-            eventDateInput.min = rentalStartInput.value;
+    function formatDate(value) {
+        if (!value) {
+            return '-';
+        }
 
-            if (eventDateInput.value && eventDateInput.value < rentalStartInput.value) {
-                eventDateInput.value = rentalStartInput.value;
+        const parts = value.split('-');
+        if (parts.length !== 3) {
+            return value;
+        }
+
+        return `${parts[2]}-${parts[1]}-${parts[0]}`;
+    }
+
+    function syncCheckoutDates() {
+        if (eventDateInput) {
+            const minimumDates = [
+                @json($todayDate),
+                rentalStartInput?.value || '',
+                latestServiceDate
+            ].filter(Boolean).sort();
+            eventDateInput.min = minimumDates[minimumDates.length - 1]
+                || @json($todayDate);
+
+            if (eventDateInput.value && eventDateInput.value < eventDateInput.min) {
+                eventDateInput.value = eventDateInput.min;
             }
         }
 
@@ -639,15 +1048,58 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (eventDateInput && makeupDateInput && eventDateInput.value) {
             makeupDateInput.max = eventDateInput.value;
-
-            if (makeupDateInput.value && makeupDateInput.value > eventDateInput.value) {
-                makeupDateInput.value = eventDateInput.value;
-            }
         }
 
         setPreview(eventPreview, eventDateInput ? eventDateInput.value : '');
         setPreview(startPreview, rentalStartInput ? rentalStartInput.value : '');
         setPreview(endPreview, rentalEndInput ? rentalEndInput.value : '');
+    }
+
+    function syncConditionalFields() {
+        if (!eventTypeInput) {
+            return;
+        }
+
+        const eventType = eventTypeInput.value;
+        const usesAdat = kategoriAdatRelevantEvents.includes(eventType);
+        const usesGender = genderRelevantEvents.includes(eventType);
+        const usesMakeup = makeupRelevantEvents.includes(eventType);
+
+        if (adatInput && adatField) {
+            adatField.classList.toggle('d-none', !usesAdat);
+            adatInput.required = usesAdat;
+            if (!usesAdat) {
+                adatInput.value = 'Tidak Ada';
+            }
+        }
+
+        if (genderInput && genderField) {
+            genderField.classList.toggle('d-none', !usesGender);
+            genderInput.required = usesGender;
+            if (!usesGender) {
+                genderInput.value = 'Tidak Ditentukan';
+            }
+        }
+
+        if (makeupInput && makeupField) {
+            makeupField.classList.toggle('d-none', !usesMakeup);
+            makeupInput.required = usesMakeup;
+            if (!usesMakeup) {
+                makeupInput.value = '0';
+            }
+        }
+    }
+
+    function syncPaymentHelp() {
+        if (!paymentMethodInput || !paymentHelp) {
+            return;
+        }
+
+        paymentHelp.textContent = paymentMethodInput.value === 'qris'
+            ? 'Setelah order dibuat, halaman pembayaran QRIS Midtrans akan tersedia.'
+            : (qrisAvailable
+                ? 'Pembayaran tunai akan diverifikasi oleh admin Quin Salon.'
+                : 'Total Rp0 memerlukan konfirmasi admin dan tidak dapat dibayar melalui QRIS.');
     }
 
     [eventDateInput, rentalStartInput, rentalEndInput, makeupDateInput].forEach(function (input) {
@@ -658,6 +1110,17 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     syncCheckoutDates();
+    syncConditionalFields();
+    syncPaymentHelp();
+    eventTypeInput?.addEventListener('change', syncConditionalFields);
+    paymentMethodInput?.addEventListener('change', syncPaymentHelp);
+
+    if (checkoutForm && checkoutSubmit) {
+        checkoutForm.addEventListener('submit', function () {
+            checkoutSubmit.disabled = true;
+            checkoutSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Memproses...';
+        });
+    }
 });
 </script>
 @endsection

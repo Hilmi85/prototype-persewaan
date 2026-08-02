@@ -1066,33 +1066,62 @@
                                         </div>
                                     </div>
 
-                                    <div class="col-md-6">
-                                        <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
-                                            <small class="text-soft d-block">
-                                                Mulai Sewa
-                                            </small>
-
-                                            <strong class="text-brand-dark">
-                                                {{ $formatDate(
-                                                    $bookingData->rental_start
-                                                ) }}
-                                            </strong>
+                                    @if($bookingData->rental_start || $bookingData->rental_end)
+                                        <div class="col-md-6">
+                                            <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
+                                                <small class="text-soft d-block">Mulai Sewa Barang</small>
+                                                <strong class="text-brand-dark">
+                                                    {{ $formatDate($bookingData->rental_start) }}
+                                                </strong>
+                                            </div>
                                         </div>
-                                    </div>
 
-                                    <div class="col-md-6">
-                                        <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
-                                            <small class="text-soft d-block">
-                                                Selesai Sewa
-                                            </small>
-
-                                            <strong class="text-brand-dark">
-                                                {{ $formatDate(
-                                                    $bookingData->rental_end
-                                                ) }}
-                                            </strong>
+                                        <div class="col-md-6">
+                                            <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
+                                                <small class="text-soft d-block">Selesai Sewa Barang</small>
+                                                <strong class="text-brand-dark">
+                                                    {{ $formatDate($bookingData->rental_end) }}
+                                                </strong>
+                                            </div>
                                         </div>
-                                    </div>
+                                    @endif
+                                </div>
+                            </div>
+                        </div>
+                    @endif
+
+                    @if($order->serviceAppointments->isNotEmpty())
+                        <div class="card border-0 rounded-brand shadow-brand mb-4 qs-reveal">
+                            <div class="card-body p-4 p-lg-5">
+                                <span class="badge badge-soft-brand rounded-pill px-3 py-2 mb-3">
+                                    Jadwal Jasa Rias
+                                </span>
+                                <h3 class="fw-bold text-brand-dark mb-4">Detail Appointment</h3>
+
+                                <div class="vstack gap-3">
+                                    @foreach($order->serviceAppointments as $appointment)
+                                        <div class="bg-cream-soft border-cream rounded-brand p-3">
+                                            <div class="d-flex justify-content-between gap-3 mb-2">
+                                                <strong class="text-brand-dark">
+                                                    {{ $appointment->item->name ?? 'Jasa Rias' }}
+                                                </strong>
+                                                <span class="badge bg-info rounded-pill">
+                                                    {{ ucwords(str_replace('_', ' ', $appointment->appointment_status)) }}
+                                                </span>
+                                            </div>
+                                            <small class="text-soft d-block">
+                                                {{ $formatDate($appointment->starts_at, 'd-m-Y H:i') }}
+                                                - {{ $formatDate($appointment->ends_at, 'H:i') }} WIB
+                                            </small>
+                                            <small class="text-soft d-block">
+                                                {{ $appointment->people_count }} orang ·
+                                                {{ \App\Support\MakeupServiceOptions::locationLabel($appointment->location_type) }}
+                                            </small>
+                                            @if($appointment->location_address)
+                                                <small class="text-soft d-block">{{ $appointment->location_address }}</small>
+                                            @endif
+                                        </div>
+                                    @endforeach
                                 </div>
                             </div>
                         </div>

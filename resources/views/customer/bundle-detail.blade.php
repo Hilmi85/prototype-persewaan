@@ -70,26 +70,8 @@
                 ? true
                 : (bool) $bundleItem->is_required;
 
-            $itemType = $item
-                ? strtolower(
-                    trim(
-                        (string) (
-                            $item->item_type ?? ''
-                        )
-                    )
-                )
-                : '';
-
-            $isService = in_array(
-                $itemType,
-                [
-                    'jasa_rias',
-                    'jasa rias',
-                    'jasa',
-                    'service',
-                    'layanan',
-                ],
-                true
+            $isService = \App\Support\ItemOptions::isService(
+                $item?->item_type
             );
 
             $variants = $item
@@ -161,13 +143,9 @@
                     ?? '-';
             }
 
-            $itemTypeLabel = $itemType !== ''
-                ? ucwords(
-                    str_replace(
-                        ['_', '-'],
-                        ' ',
-                        $itemType
-                    )
+            $itemTypeLabel = $item
+                ? \App\Support\ItemOptions::label(
+                    $item->item_type
                 )
                 : '-';
 

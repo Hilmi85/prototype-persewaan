@@ -251,6 +251,16 @@
             margin-bottom: 22px;
         }
 
+        .alert-success-custom {
+            border: 0;
+            border-radius: 18px;
+            padding: 14px 16px;
+            background: #ecfdf5;
+            color: #047857;
+            font-size: 0.92rem;
+            margin-bottom: 22px;
+        }
+
         .form-label {
             color: var(--text-dark);
             font-weight: 700;
@@ -475,6 +485,19 @@
                         Silakan masuk menggunakan akun admin untuk mengelola sistem persewaan Quin Salon.
                     </p>
 
+                    @if (session('status'))
+                        <div class="alert-success-custom" role="status">
+                            {{ session('status') }}
+                        </div>
+                    @endif
+
+                    @if (session('session_expired'))
+                        <div class="alert-custom" role="alert">
+                            <strong>Sesi berakhir.</strong>
+                            <div>{{ session('session_expired') }}</div>
+                        </div>
+                    @endif
+
                     @if ($errors->any())
                         <div class="alert-custom">
                             <strong>Login gagal.</strong>
@@ -482,7 +505,7 @@
                         </div>
                     @endif
 
-                    <form method="POST" action="{{ route('login') }}">
+                    <form method="POST" action="{{ route('admin.login.store') }}">
                         @csrf
 
                         <div class="mb-3">
@@ -532,10 +555,13 @@
                         <div class="remember-row">
                             <label class="d-flex align-items-center gap-2 mb-0">
                                 <input
+                                    id="remember"
                                     type="checkbox"
                                     name="remember"
-                                    class="form-check-input mt-0">
-                                <span>Ingat saya</span>
+                                    value="1"
+                                    class="form-check-input mt-0"
+                                    @checked(old('remember'))>
+                                <span>Tetap masuk di perangkat ini</span>
                             </label>
 
                             @if (Route::has('password.request'))

@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Item;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -11,7 +12,7 @@ class ItemVariantSeeder extends Seeder
     {
         $variants = [
             [
-                'item_id' => 1,
+                'item_name' => 'Kebaya Jawa Putri',
                 'sku_code' => 'KJP-S',
                 'size' => 'S',
                 'color' => 'Merah',
@@ -23,7 +24,7 @@ class ItemVariantSeeder extends Seeder
                 'updated_at' => now(),
             ],
             [
-                'item_id' => 1,
+                'item_name' => 'Kebaya Jawa Putri',
                 'sku_code' => 'KJP-M',
                 'size' => 'M',
                 'color' => 'Merah',
@@ -35,7 +36,7 @@ class ItemVariantSeeder extends Seeder
                 'updated_at' => now(),
             ],
             [
-                'item_id' => 2,
+                'item_name' => 'Beskap Jawa Putra',
                 'sku_code' => 'BJP-L',
                 'size' => 'L',
                 'color' => 'Hitam',
@@ -46,8 +47,29 @@ class ItemVariantSeeder extends Seeder
                 'created_at' => now(),
                 'updated_at' => now(),
             ],
+            [
+                'item_name' => 'Siger Pengantin',
+                'sku_code' => 'SGR-STD',
+                'size' => 'All Size',
+                'color' => 'Emas',
+                'stock' => 3,
+                'available_stock' => 3,
+                'daily_price' => 100000,
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
         ];
 
-        DB::table('item_variants')->insert($variants);
+        foreach ($variants as $variant) {
+            $itemName = $variant['item_name'];
+            unset($variant['item_name']);
+            $variant['item_id'] = Item::where('name', $itemName)->value('id');
+
+            DB::table('item_variants')->updateOrInsert(
+                ['sku_code' => $variant['sku_code']],
+                $variant
+            );
+        }
     }
 }

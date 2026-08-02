@@ -20,15 +20,17 @@
         ?? 0;
 
     $contactData = $contact ?? null;
+    $recommendationInput = $recommendationInput ?? [];
 
     /*
      * Rental terms dapat dikirim dari controller.
      * Service hanya digunakan sebagai fallback agar tetap kompatibel
      * dengan controller lama.
      */
+    $rentalTermsService = app(\App\Services\RentalTermsService::class);
     $rentalTermsList = collect(
         $rentalTerms
-        ?? app(\App\Services\RentalTermsService::class)->rules()
+        ?? $rentalTermsService->rules()
     )
         ->filter()
         ->values();
@@ -41,19 +43,26 @@
     |--------------------------------------------------------------------------
     */
 
-    $eventDateValue = old('event_date', '');
-    $rentalStartValue = old('rental_start', '');
-    $rentalEndValue = old('rental_end', '');
-    $makeupDateValue = old('makeup_date', '');
+    $eventDateValue = old('event_date', $recommendationInput['tanggal_mulai_sewa'] ?? '');
+    $rentalStartValue = old('rental_start', $recommendationInput['tanggal_mulai_sewa'] ?? '');
+    $rentalEndValue = old('rental_end', $recommendationInput['tanggal_selesai_sewa'] ?? '');
+    $serviceDateValue = old('service_date', old('makeup_date', $eventDateValue));
+    $serviceTimeValue = old('service_time', '08:00');
+    $servicePeopleValue = max(1, (int) old('service_people_count', 1));
+    $serviceLocationTypeValue = old(
+        'service_location_type',
+        \App\Support\MakeupServiceOptions::LOCATION_SALON
+    );
+    $serviceLocationAddressValue = old('service_location_address', '');
 
     $selectedGender = (string) old(
         'gender',
-        ''
+        $recommendationInput['gender'] ?? $bundle->gender ?? 'Tidak Ditentukan'
     );
 
     $selectedBudget = (string) old(
         'budget',
-        ''
+        $recommendationInput['budget'] ?? $bundle->budget_category ?? 'Custom'
     );
 
     $selectedPaymentMethod = (string) old(
@@ -110,27 +119,8 @@
                 ? true
                 : (bool) $bundleItem->is_required;
 
-            $itemType = $item
-                ? strtolower(
-                    trim(
-                        (string) (
-                            $item->item_type
-                            ?? ''
-                        )
-                    )
-                )
-                : '';
-
-            $isService = in_array(
-                $itemType,
-                [
-                    'jasa_rias',
-                    'jasa rias',
-                    'jasa',
-                    'service',
-                    'layanan',
-                ],
-                true
+            $isService = \App\Support\ItemOptions::isService(
+                $item?->item_type
             );
 
             $variants = $item
@@ -206,13 +196,9 @@
                     ?? '-';
             }
 
-            $itemTypeLabel = $itemType !== ''
-                ? ucwords(
-                    str_replace(
-                        ['_', '-'],
-                        ' ',
-                        $itemType
-                    )
+            $itemTypeLabel = $item
+                ? \App\Support\ItemOptions::label(
+                    $item->item_type
                 )
                 : '-';
 
@@ -282,6 +268,8 @@
 
     $bundleIncludesMakeupService =
         $totalServiceItems > 0;
+    $bundleIncludesRentalItems =
+        $totalVariantItems > 0;
 
     /*
      * Nilai butuh_rias mengikuti isi paket.
@@ -757,12 +745,33 @@
             method="POST"
         >
             @csrf
+            <input type="hidden" name="checkout_token" value="{{ $checkoutToken }}">
 
             <input
                 type="hidden"
                 name="butuh_rias"
                 value="{{ $butuhRiasValue }}"
             >
+
+            <div class="card border-0 rounded-brand shadow-brand mb-4 qs-reveal">
+                <div class="card-body p-4">
+                    <label for="quantity" class="form-label fw-bold text-brand-dark">
+                        Jumlah Paket <span class="text-danger">*</span>
+                    </label>
+                    <input
+                        type="number"
+                        name="quantity"
+                        id="quantity"
+                        min="1"
+                        max="99"
+                        value="{{ old('quantity', $recommendationInput['jumlah'] ?? 1) }}"
+                        class="form-control rounded-pill @error('quantity') is-invalid @enderror"
+                        required
+                    >
+                    @error('quantity')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    <small class="text-soft">Harga dan kebutuhan stok dihitung ulang oleh server.</small>
+                </div>
+            </div>
 
             <div class="row g-4 align-items-start">
                 {{-- KOLOM FORM --}}
@@ -852,7 +861,7 @@
                                         type="text"
                                         name="fullname"
                                         id="fullname"
-                                        value="{{ old('fullname') }}"
+                                        value="{{ old('fullname', auth()->user()?->fullname) }}"
                                         maxlength="255"
                                         class="form-control rounded-pill py-3 @error('fullname') is-invalid @enderror"
                                         placeholder="Masukkan nama lengkap"
@@ -880,7 +889,7 @@
                                         type="tel"
                                         name="phone"
                                         id="phone"
-                                        value="{{ old('phone') }}"
+                                        value="{{ old('phone', auth()->user()?->phone) }}"
                                         maxlength="20"
                                         inputmode="tel"
                                         class="form-control rounded-pill py-3 @error('phone') is-invalid @enderror"
@@ -912,7 +921,7 @@
                                         type="email"
                                         name="email"
                                         id="email"
-                                        value="{{ old('email') }}"
+                                        value="{{ old('email', auth()->user()?->email) }}"
                                         maxlength="255"
                                         class="form-control rounded-pill py-3 @error('email') is-invalid @enderror"
                                         placeholder="nama@email.com"
@@ -938,37 +947,16 @@
                                         name="gender"
                                         id="gender"
                                         class="form-select rounded-pill py-3 @error('gender') is-invalid @enderror"
+                                        required
                                     >
                                         <option value="">
                                             Pilih gender
                                         </option>
-
-                                        <option
-                                            value="Laki-laki"
-                                            {{ $selectedGender === 'Laki-laki'
-                                                ? 'selected'
-                                                : '' }}
-                                        >
-                                            Laki-laki
-                                        </option>
-
-                                        <option
-                                            value="Perempuan"
-                                            {{ $selectedGender === 'Perempuan'
-                                                ? 'selected'
-                                                : '' }}
-                                        >
-                                            Perempuan
-                                        </option>
-
-                                        <option
-                                            value="Unisex"
-                                            {{ $selectedGender === 'Unisex'
-                                                ? 'selected'
-                                                : '' }}
-                                        >
-                                            Unisex
-                                        </option>
+                                        @foreach(($formOptions['gender'] ?? []) as $option)
+                                            <option value="{{ $option }}" {{ $selectedGender === $option ? 'selected' : '' }}>
+                                                {{ $option }}
+                                            </option>
+                                        @endforeach
                                     </select>
 
                                     @error('gender')
@@ -994,7 +982,7 @@
                                         class="form-control rounded-brand @error('address') is-invalid @enderror"
                                         placeholder="Masukkan alamat lengkap"
                                         autocomplete="street-address"
-                                    >{{ old('address') }}</textarea>
+                                    >{{ old('address', $recommendationInput['lokasi_acara'] ?? auth()->user()?->address) }}</textarea>
 
                                     @error('address')
                                         <div class="invalid-feedback">
@@ -1014,7 +1002,7 @@
                             </span>
 
                             <h3 class="fw-bold text-brand-dark mb-2">
-                                Data Acara dan Jadwal Sewa
+                                Data Acara dan Jadwal Pesanan
                             </h3>
 
                             <p class="text-soft mb-4">
@@ -1031,15 +1019,15 @@
                                         Jenis Acara
                                     </label>
 
-                                    <input
-                                        type="text"
-                                        name="jenis_acara"
-                                        id="jenis_acara"
-                                        value="{{ old('jenis_acara') }}"
-                                        maxlength="255"
-                                        class="form-control rounded-pill py-3 @error('jenis_acara') is-invalid @enderror"
-                                        placeholder="Contoh: Pernikahan"
-                                    >
+                                    <select name="jenis_acara" id="jenis_acara"
+                                            class="form-select rounded-pill py-3 @error('jenis_acara') is-invalid @enderror" required>
+                                        <option value="">Pilih jenis acara</option>
+                                        @foreach(($formOptions['jenisAcara'] ?? []) as $option)
+                                            <option value="{{ $option }}" @selected(old('jenis_acara', $recommendationInput['jenis_acara'] ?? $bundle->jenis_acara) === $option)>
+                                                {{ $option }}
+                                            </option>
+                                        @endforeach
+                                    </select>
 
                                     @error('jenis_acara')
                                         <div class="invalid-feedback">
@@ -1056,15 +1044,15 @@
                                         Kategori Adat
                                     </label>
 
-                                    <input
-                                        type="text"
-                                        name="kategori_adat"
-                                        id="kategori_adat"
-                                        value="{{ old('kategori_adat') }}"
-                                        maxlength="255"
-                                        class="form-control rounded-pill py-3 @error('kategori_adat') is-invalid @enderror"
-                                        placeholder="Contoh: Jawa"
-                                    >
+                                    <select name="kategori_adat" id="kategori_adat"
+                                            class="form-select rounded-pill py-3 @error('kategori_adat') is-invalid @enderror">
+                                        <option value="">Pilih kategori adat</option>
+                                        @foreach(($formOptions['kategoriAdat'] ?? []) as $option)
+                                            <option value="{{ $option }}" @selected(old('kategori_adat', $recommendationInput['kategori_adat'] ?? $bundle->kategori_adat ?? 'Tidak Ada') === $option)>
+                                                {{ $option }}
+                                            </option>
+                                        @endforeach
+                                    </select>
 
                                     @error('kategori_adat')
                                         <div class="invalid-feedback">
@@ -1085,37 +1073,16 @@
                                         name="budget"
                                         id="budget"
                                         class="form-select rounded-pill py-3 @error('budget') is-invalid @enderror"
+                                        required
                                     >
                                         <option value="">
                                             Pilih kategori budget
                                         </option>
-
-                                        <option
-                                            value="Rendah"
-                                            {{ $selectedBudget === 'Rendah'
-                                                ? 'selected'
-                                                : '' }}
-                                        >
-                                            Rendah
-                                        </option>
-
-                                        <option
-                                            value="Sedang"
-                                            {{ $selectedBudget === 'Sedang'
-                                                ? 'selected'
-                                                : '' }}
-                                        >
-                                            Sedang
-                                        </option>
-
-                                        <option
-                                            value="Tinggi"
-                                            {{ $selectedBudget === 'Tinggi'
-                                                ? 'selected'
-                                                : '' }}
-                                        >
-                                            Tinggi
-                                        </option>
+                                        @foreach(($formOptions['budget'] ?? []) as $option)
+                                            <option value="{{ $option }}" {{ $selectedBudget === $option ? 'selected' : '' }}>
+                                                {{ $option }}
+                                            </option>
+                                        @endforeach
                                     </select>
 
                                     @error('budget')
@@ -1151,33 +1118,7 @@
                                     </small>
                                 </div>
 
-                                <div class="col-md-4">
-                                    <label
-                                        for="rental_start"
-                                        class="form-label fw-bold text-brand-dark"
-                                    >
-                                        Mulai Sewa
-                                        <span class="text-danger">*</span>
-                                    </label>
-
-                                    <input
-                                        type="date"
-                                        name="rental_start"
-                                        id="rental_start"
-                                        value="{{ $rentalStartValue }}"
-                                        min="{{ $todayDate }}"
-                                        class="form-control rounded-pill py-3 @error('rental_start') is-invalid @enderror"
-                                        required
-                                    >
-
-                                    @error('rental_start')
-                                        <div class="invalid-feedback">
-                                            {{ $message }}
-                                        </div>
-                                    @enderror
-                                </div>
-
-                                <div class="col-md-4">
+                                <div class="{{ $bundleIncludesRentalItems ? 'col-md-4' : 'col-12' }}">
                                     <label
                                         for="event_date"
                                         class="form-label fw-bold text-brand-dark"
@@ -1203,36 +1144,64 @@
                                     @enderror
                                 </div>
 
-                                <div class="col-md-4">
-                                    <label
-                                        for="rental_end"
-                                        class="form-label fw-bold text-brand-dark"
-                                    >
-                                        Selesai Sewa
-                                        <span class="text-danger">*</span>
-                                    </label>
+                                @if($bundleIncludesRentalItems)
+                                    <div class="col-md-4">
+                                        <label
+                                            for="rental_start"
+                                            class="form-label fw-bold text-brand-dark"
+                                        >
+                                            Mulai Sewa Barang
+                                            <span class="text-danger">*</span>
+                                        </label>
 
-                                    <input
-                                        type="date"
-                                        name="rental_end"
-                                        id="rental_end"
-                                        value="{{ $rentalEndValue }}"
-                                        min="{{ $todayDate }}"
-                                        class="form-control rounded-pill py-3 @error('rental_end') is-invalid @enderror"
-                                        required
-                                    >
+                                        <input
+                                            type="date"
+                                            name="rental_start"
+                                            id="rental_start"
+                                            value="{{ $rentalStartValue }}"
+                                            min="{{ $todayDate }}"
+                                            class="form-control rounded-pill py-3 @error('rental_start') is-invalid @enderror"
+                                            required
+                                        >
 
-                                    @error('rental_end')
-                                        <div class="invalid-feedback">
-                                            {{ $message }}
-                                        </div>
-                                    @enderror
-                                </div>
+                                        @error('rental_start')
+                                            <div class="invalid-feedback">
+                                                {{ $message }}
+                                            </div>
+                                        @enderror
+                                    </div>
+
+                                    <div class="col-md-4">
+                                        <label
+                                            for="rental_end"
+                                            class="form-label fw-bold text-brand-dark"
+                                        >
+                                            Selesai Sewa Barang
+                                            <span class="text-danger">*</span>
+                                        </label>
+
+                                        <input
+                                            type="date"
+                                            name="rental_end"
+                                            id="rental_end"
+                                            value="{{ $rentalEndValue }}"
+                                            min="{{ $todayDate }}"
+                                            class="form-control rounded-pill py-3 @error('rental_end') is-invalid @enderror"
+                                            required
+                                        >
+
+                                        @error('rental_end')
+                                            <div class="invalid-feedback">
+                                                {{ $message }}
+                                            </div>
+                                        @enderror
+                                    </div>
+                                @endif
 
                                 @if($bundleIncludesMakeupService)
                                     <div class="col-md-6">
                                         <label
-                                            for="makeup_date"
+                                            for="service_date"
                                             class="form-label fw-bold text-brand-dark"
                                         >
                                             Tanggal Rias
@@ -1241,30 +1210,98 @@
 
                                         <input
                                             type="date"
-                                            name="makeup_date"
-                                            id="makeup_date"
-                                            value="{{ $makeupDateValue }}"
+                                            name="service_date"
+                                            id="service_date"
+                                            value="{{ $serviceDateValue }}"
                                             min="{{ $todayDate }}"
-                                            class="form-control rounded-pill py-3 @error('makeup_date') is-invalid @enderror"
+                                            class="form-control rounded-pill py-3 @error('service_date') is-invalid @enderror"
                                             required
                                         >
 
-                                        @error('makeup_date')
+                                        @error('service_date')
                                             <div class="invalid-feedback">
                                                 {{ $message }}
                                             </div>
                                         @enderror
+                                    </div>
 
-                                        <small class="text-soft d-block mt-2">
-                                            Jadwal akhir tetap dikonfirmasi admin.
-                                        </small>
+                                    <div class="col-md-6">
+                                        <label for="service_time" class="form-label fw-bold text-brand-dark">
+                                            Jam Mulai Rias <span class="text-danger">*</span>
+                                        </label>
+                                        <input
+                                            type="time"
+                                            name="service_time"
+                                            id="service_time"
+                                            value="{{ $serviceTimeValue }}"
+                                            class="form-control rounded-pill py-3 @error('service_time') is-invalid @enderror"
+                                            required
+                                        >
+                                        @error('service_time')
+                                            <div class="invalid-feedback">{{ $message }}</div>
+                                        @enderror
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label for="service_people_count" class="form-label fw-bold text-brand-dark">
+                                            Jumlah Orang yang Dirias <span class="text-danger">*</span>
+                                        </label>
+                                        <input
+                                            type="number"
+                                            name="service_people_count"
+                                            id="service_people_count"
+                                            value="{{ $servicePeopleValue }}"
+                                            min="1"
+                                            max="100"
+                                            class="form-control rounded-pill py-3 @error('service_people_count') is-invalid @enderror"
+                                            required
+                                        >
+                                        @error('service_people_count')
+                                            <div class="invalid-feedback">{{ $message }}</div>
+                                        @enderror
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label for="service_location_type" class="form-label fw-bold text-brand-dark">
+                                            Lokasi Rias <span class="text-danger">*</span>
+                                        </label>
+                                        <select
+                                            name="service_location_type"
+                                            id="service_location_type"
+                                            class="form-select rounded-pill py-3 @error('service_location_type') is-invalid @enderror"
+                                            required
+                                        >
+                                            @foreach(\App\Support\MakeupServiceOptions::locationTypes() as $value => $label)
+                                                <option value="{{ $value }}" @selected($serviceLocationTypeValue === $value)>
+                                                    {{ $label }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                        @error('service_location_type')
+                                            <div class="invalid-feedback">{{ $message }}</div>
+                                        @enderror
+                                    </div>
+
+                                    <div
+                                        class="col-12 {{ $serviceLocationTypeValue === \App\Support\MakeupServiceOptions::LOCATION_CUSTOMER ? '' : 'd-none' }}"
+                                        id="serviceLocationAddressWrapper"
+                                    >
+                                        <label for="service_location_address" class="form-label fw-bold text-brand-dark">
+                                            Alamat Lokasi Rias <span class="text-danger">*</span>
+                                        </label>
+                                        <textarea
+                                            name="service_location_address"
+                                            id="service_location_address"
+                                            rows="3"
+                                            class="form-control rounded-brand @error('service_location_address') is-invalid @enderror"
+                                            placeholder="Tuliskan alamat lengkap tempat layanan rias"
+                                        >{{ $serviceLocationAddressValue }}</textarea>
+                                        @error('service_location_address')
+                                            <div class="invalid-feedback">{{ $message }}</div>
+                                        @enderror
                                     </div>
                                 @else
-                                    <input
-                                        type="hidden"
-                                        name="makeup_date"
-                                        value=""
-                                    >
+                                    <input type="hidden" name="service_date" value="">
                                 @endif
 
                                 <div class="{{ $bundleIncludesMakeupService ? 'col-md-6' : 'col-12' }}">
@@ -1330,7 +1367,7 @@
                                         maxlength="2000"
                                         class="form-control rounded-brand @error('notes') is-invalid @enderror"
                                         placeholder="Tuliskan permintaan khusus jika ada"
-                                    >{{ old('notes') }}</textarea>
+                                    >{{ old('notes', $recommendationInput['catatan_customer'] ?? '') }}</textarea>
 
                                     @error('notes')
                                         <div class="invalid-feedback">
@@ -1543,7 +1580,7 @@
                                                                         {{ $formatPrice(
                                                                             $variant->daily_price
                                                                         ) }}
-                                                                        /hari
+                                                                        /3 hari
                                                                     @endif
                                                                 </option>
                                                             @endforeach
@@ -1588,7 +1625,7 @@
                         </div>
                     </div>
 
-                    {{-- ATURAN SEWA --}}
+                    {{-- KETENTUAN PESANAN --}}
                     <div class="card border-0 rounded-brand shadow-brand qs-reveal">
                         <div class="card-body p-4 p-lg-5">
                             <span class="badge badge-soft-brand rounded-pill px-3 py-2 mb-3">
@@ -1596,11 +1633,11 @@
                             </span>
 
                             <h3 class="fw-bold text-brand-dark mb-2">
-                                Persetujuan Aturan Sewa
+                                Persetujuan Ketentuan Pesanan
                             </h3>
 
                             <p class="text-soft mb-4">
-                                Baca aturan persewaan sebelum membuat
+                                Baca ketentuan barang sewaan dan jasa rias sebelum membuat
                                 pesanan paket.
                             </p>
 
@@ -1653,7 +1690,7 @@
                                 </div>
                             @else
                                 <div class="alert alert-warning rounded-brand">
-                                    Aturan sewa belum tersedia.
+                                    Ketentuan pesanan belum tersedia.
                                 </div>
                             @endif
 
@@ -1675,10 +1712,7 @@
                                         class="form-check-label"
                                         for="agreeTermsBundle"
                                     >
-                                        Saya telah membaca dan menyetujui
-                                        aturan sewa, pengembalian barang,
-                                        denda keterlambatan, serta tanggung
-                                        jawab kerusakan atau kehilangan.
+                                        {{ $rentalTermsService->snapshot()['accepted_label'] }}
                                     </label>
 
                                     @error('agree_terms')
@@ -1727,8 +1761,25 @@
                                     </small>
 
                                     <div class="display-6 fw-bold mb-0">
-                                        {{ $formatPrice($bundlePrice) }}
+                                        {{ $formatPrice($quote['grand_total'] ?? $bundlePrice + ($bundle->deposit ?? 0)) }}
                                     </div>
+                                </div>
+
+                                <div class="d-flex justify-content-between gap-3 py-3 border-bottom">
+                                    <span class="text-soft">Harga dasar paket</span>
+                                    <strong class="text-brand-dark">{{ $formatPrice($bundlePrice) }}</strong>
+                                </div>
+
+                                <div class="d-flex justify-content-between gap-3 py-3 border-bottom">
+                                    <span class="text-soft">Deposit</span>
+                                    <strong class="text-brand-dark">{{ $formatPrice($quote['deposit_total'] ?? $bundle->deposit ?? 0) }}</strong>
+                                </div>
+
+                                <div class="d-flex justify-content-between gap-3 py-3 border-bottom">
+                                    <span class="text-soft">Durasi</span>
+                                    <strong class="text-brand-dark">
+                                        {{ $quote['rental_days'] ?? '-' }} hari
+                                    </strong>
                                 </div>
 
                                 <div class="d-flex justify-content-between gap-3 py-3 border-bottom">
@@ -1873,18 +1924,20 @@
                                     Ringkasan Jadwal
                                 </span>
 
-                                <div class="d-flex justify-content-between gap-3 py-2 border-bottom">
-                                    <span class="text-soft">
-                                        Mulai sewa
-                                    </span>
+                                @if($bundleIncludesRentalItems)
+                                    <div class="d-flex justify-content-between gap-3 py-2 border-bottom">
+                                        <span class="text-soft">
+                                            Mulai sewa barang
+                                        </span>
 
-                                    <strong
-                                        class="text-brand-dark text-end"
-                                        id="bundleStartPreview"
-                                    >
-                                        {{ $rentalStartValue ?: '-' }}
-                                    </strong>
-                                </div>
+                                        <strong
+                                            class="text-brand-dark text-end"
+                                            id="bundleStartPreview"
+                                        >
+                                            {{ $rentalStartValue ?: '-' }}
+                                        </strong>
+                                    </div>
+                                @endif
 
                                 <div class="d-flex justify-content-between gap-3 py-2 border-bottom">
                                     <span class="text-soft">
@@ -1899,30 +1952,39 @@
                                     </strong>
                                 </div>
 
-                                <div class="d-flex justify-content-between gap-3 py-2 border-bottom">
-                                    <span class="text-soft">
-                                        Selesai sewa
-                                    </span>
+                                @if($bundleIncludesRentalItems)
+                                    <div class="d-flex justify-content-between gap-3 py-2 border-bottom">
+                                        <span class="text-soft">
+                                            Selesai sewa barang
+                                        </span>
 
-                                    <strong
-                                        class="text-brand-dark text-end"
-                                        id="bundleEndPreview"
-                                    >
-                                        {{ $rentalEndValue ?: '-' }}
-                                    </strong>
-                                </div>
+                                        <strong
+                                            class="text-brand-dark text-end"
+                                            id="bundleEndPreview"
+                                        >
+                                            {{ $rentalEndValue ?: '-' }}
+                                        </strong>
+                                    </div>
+                                @endif
 
                                 @if($bundleIncludesMakeupService)
-                                    <div class="d-flex justify-content-between gap-3 py-2">
+                                    <div class="d-flex justify-content-between gap-3 py-2 border-bottom">
                                         <span class="text-soft">
-                                            Tanggal rias
+                                            Jadwal rias
                                         </span>
 
                                         <strong
                                             class="text-brand-dark text-end"
                                             id="bundleMakeupPreview"
                                         >
-                                            {{ $makeupDateValue ?: '-' }}
+                                            {{ $serviceDateValue ?: '-' }} · {{ $serviceTimeValue }} WIB
+                                        </strong>
+                                    </div>
+                                    <div class="d-flex justify-content-between gap-3 py-2">
+                                        <span class="text-soft">Kebutuhan layanan</span>
+                                        <strong class="text-brand-dark text-end" id="bundleServiceDetailPreview">
+                                            {{ $servicePeopleValue }} orang ·
+                                            {{ \App\Support\MakeupServiceOptions::locationLabel($serviceLocationTypeValue) }}
                                         </strong>
                                     </div>
                                 @endif
@@ -1955,8 +2017,19 @@ document.addEventListener('DOMContentLoaded', function () {
         'rental_end'
     );
 
-    const makeupDateInput = document.getElementById(
-        'makeup_date'
+    const serviceDateInput = document.getElementById(
+        'service_date'
+    );
+    const serviceTimeInput = document.getElementById('service_time');
+    const servicePeopleInput = document.getElementById('service_people_count');
+    const serviceLocationInput = document.getElementById('service_location_type');
+    const serviceLocationAddress = document.getElementById('service_location_address');
+    const serviceLocationAddressWrapper = document.getElementById('serviceLocationAddressWrapper');
+
+    const eventTypeInput = document.getElementById('jenis_acara');
+    const adatInput = document.getElementById('kategori_adat');
+    const kategoriAdatRelevantEvents = @json(
+        $formOptions['kategoriAdatRelevantEvents'] ?? []
     );
 
     const paymentMethodInput = document.getElementById(
@@ -1975,6 +2048,23 @@ document.addEventListener('DOMContentLoaded', function () {
         'dateValidationMessage'
     );
 
+    function syncAdatField() {
+        if (!eventTypeInput || !adatInput) {
+            return;
+        }
+
+        const relevant = kategoriAdatRelevantEvents.includes(
+            eventTypeInput.value
+        );
+        adatInput.disabled = !relevant;
+        adatInput.required = relevant;
+        adatInput.closest('.col-md-6')?.classList.toggle('d-none', !relevant);
+
+        if (!relevant) {
+            adatInput.value = '';
+        }
+    }
+
     const eventPreview = document.getElementById(
         'bundleEventPreview'
     );
@@ -1989,6 +2079,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const makeupPreview = document.getElementById(
         'bundleMakeupPreview'
+    );
+    const serviceDetailPreview = document.getElementById(
+        'bundleServiceDetailPreview'
     );
 
     const submitButton = document.getElementById(
@@ -2068,7 +2161,7 @@ document.addEventListener('DOMContentLoaded', function () {
             eventDateInput,
             rentalStartInput,
             rentalEndInput,
-            makeupDateInput
+            serviceDateInput
         ].forEach(function (input) {
             if (input) {
                 input.setCustomValidity('');
@@ -2091,8 +2184,8 @@ document.addEventListener('DOMContentLoaded', function () {
             ? rentalEndInput.value
             : '';
 
-        const makeupDate = makeupDateInput
-            ? makeupDateInput.value
+        const serviceDate = serviceDateInput
+            ? serviceDateInput.value
             : '';
 
         let errorMessage = '';
@@ -2115,16 +2208,8 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         }
 
-        if (makeupDateInput) {
-            makeupDateInput.min = todayDate;
-
-            if (eventDate) {
-                makeupDateInput.max = eventDate;
-            } else {
-                makeupDateInput.removeAttribute(
-                    'max'
-                );
-            }
+        if (serviceDateInput) {
+            serviceDateInput.min = todayDate;
         }
 
         if (
@@ -2160,17 +2245,6 @@ document.addEventListener('DOMContentLoaded', function () {
             eventDateInput.setCustomValidity(
                 errorMessage
             );
-        } else if (
-            makeupDate
-            && eventDate
-            && makeupDate > eventDate
-        ) {
-            errorMessage =
-                'Tanggal rias tidak boleh melewati tanggal acara.';
-
-            makeupDateInput.setCustomValidity(
-                errorMessage
-            );
         }
 
         showDateError(errorMessage);
@@ -2190,12 +2264,38 @@ document.addEventListener('DOMContentLoaded', function () {
             endDate
         );
 
-        setPreview(
-            makeupPreview,
-            makeupDate
-        );
+        if (makeupPreview) {
+            const serviceTime = serviceTimeInput?.value || '-';
+            makeupPreview.textContent = serviceDate
+                ? `${formatDate(serviceDate)} · ${serviceTime} WIB`
+                : '-';
+        }
 
         return errorMessage === '';
+    }
+
+    function syncServiceLocation() {
+        if (!serviceLocationInput || !serviceLocationAddressWrapper) {
+            return;
+        }
+
+        const atCustomer = serviceLocationInput.value ===
+            @json(\App\Support\MakeupServiceOptions::LOCATION_CUSTOMER);
+        serviceLocationAddressWrapper.classList.toggle('d-none', !atCustomer);
+
+        if (serviceLocationAddress) {
+            serviceLocationAddress.required = atCustomer;
+            if (!atCustomer) {
+                serviceLocationAddress.value = '';
+            }
+        }
+
+        if (serviceDetailPreview) {
+            const selectedLabel = serviceLocationInput
+                .options[serviceLocationInput.selectedIndex]?.text || '-';
+            serviceDetailPreview.textContent =
+                `${servicePeopleInput?.value || 1} orang · ${selectedLabel}`;
+        }
     }
 
     function updatePaymentHelp() {
@@ -2221,7 +2321,8 @@ document.addEventListener('DOMContentLoaded', function () {
         eventDateInput,
         rentalStartInput,
         rentalEndInput,
-        makeupDateInput
+        serviceDateInput,
+        serviceTimeInput
     ].forEach(function (input) {
         if (!input) {
             return;
@@ -2244,6 +2345,11 @@ document.addEventListener('DOMContentLoaded', function () {
             updatePaymentHelp
         );
     }
+
+    servicePeopleInput?.addEventListener('input', syncServiceLocation);
+    serviceLocationInput?.addEventListener('change', syncServiceLocation);
+
+    eventTypeInput?.addEventListener('change', syncAdatField);
 
     if (checkoutForm) {
         checkoutForm.addEventListener(
@@ -2298,8 +2404,10 @@ document.addEventListener('DOMContentLoaded', function () {
         );
     }
 
+    syncServiceLocation();
     validateBundleDates();
     updatePaymentHelp();
+    syncAdatField();
 });
 </script>
 @endsection

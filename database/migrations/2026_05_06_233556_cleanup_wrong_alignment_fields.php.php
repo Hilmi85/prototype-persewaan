@@ -33,7 +33,9 @@ return new class extends Migration
             $foreignKey = $this->foreignKeyName('bundle_items', 'item_variant_id');
 
             Schema::table('bundle_items', function (Blueprint $table) use ($foreignKey) {
-                if ($foreignKey) {
+                if (DB::connection()->getDriverName() === 'sqlite') {
+                    $table->dropForeign(['item_variant_id']);
+                } elseif ($foreignKey) {
                     $table->dropForeign($foreignKey);
                 }
 
@@ -59,6 +61,10 @@ return new class extends Migration
 
     private function foreignKeyName(string $table, string $column): ?string
     {
+        if (! in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true)) {
+            return null;
+        }
+
         $database = DB::getDatabaseName();
 
         $result = DB::selectOne(

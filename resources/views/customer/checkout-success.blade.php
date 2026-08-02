@@ -208,7 +208,10 @@
 
     $shouldCheckPaymentStatus =
         $paymentData
-        && $paymentStatus !== 'paid';
+        && $paymentData->method === 'qris'
+        && $paymentStatus === 'pending';
+
+    $isMidtransSandbox = ! (bool) config('midtrans.is_production');
 
     /*
     |--------------------------------------------------------------------------
@@ -555,20 +558,74 @@
                                     </p>
                                 </div>
 
-                                <button
-                                    type="button"
-                                    id="reload-qris"
-                                    class="btn btn-brand-outline rounded-pill px-4 align-self-start"
-                                >
-                                    <i class="fa fa-rotate me-2"></i>
-                                    Tampilkan Ulang
-                                </button>
+                                <div class="d-flex flex-wrap gap-2 align-self-start">
+                                    <button
+                                        type="button"
+                                        id="verify-payment-status"
+                                        class="btn btn-brand rounded-pill px-4"
+                                    >
+                                        <i class="fa fa-arrows-rotate me-2"></i>
+                                        Periksa Status
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        id="reload-qris"
+                                        class="btn btn-brand-outline rounded-pill px-4"
+                                    >
+                                        <i class="fa fa-rotate me-2"></i>
+                                        Tampilkan Ulang
+                                    </button>
+                                </div>
                             </div>
+
+                            @if($isMidtransSandbox)
+                                <div class="alert alert-info border-0 rounded-brand mb-4" role="note">
+                                    <div class="d-flex gap-3">
+                                        <i class="fa fa-flask mt-1" aria-hidden="true"></i>
+                                        <div>
+                                            <strong class="d-block mb-2">Cara menguji QRIS Sandbox</strong>
+                                            <ol class="small mb-2 ps-3">
+                                                <li>Pilih <strong>QRIS</strong> pada halaman Midtrans di bawah.</li>
+                                                <li>Salin <strong>alamat gambar QR</strong>, bukan URL halaman checkout.</li>
+                                                <li>
+                                                    Tempel alamat tersebut pada
+                                                    <a
+                                                        href="https://simulator.sandbox.midtrans.com/openapi/qris/index"
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        class="alert-link"
+                                                    >QRIS Simulator resmi Midtrans</a>,
+                                                    kemudian pilih <strong>Scan QR</strong> dan selesaikan pembayaran.
+                                                </li>
+                                                <li>Kembali ke halaman ini lalu tekan <strong>Periksa Status</strong>.</li>
+                                            </ol>
+                                            <small>Jangan membayar QR sandbox menggunakan aplikasi atau saldo sungguhan.</small>
+                                        </div>
+                                    </div>
+                                </div>
+                            @endif
 
                             <div
                                 id="snap-container"
                                 class="snap-box rounded-brand p-2"
-                            ></div>
+                            >
+                                <div class="text-center text-soft py-5" id="snap-loading">
+                                    <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                                    Menyiapkan halaman pembayaran QRIS...
+                                </div>
+                            </div>
+
+                            <div
+                                id="snap-error"
+                                class="alert alert-warning rounded-brand mt-3 mb-0 d-none"
+                                role="alert"
+                            >
+                                <strong>QRIS belum dapat ditampilkan.</strong>
+                                <span id="snap-error-message">
+                                    Muat ulang QRIS atau buka halaman pembayaran Midtrans.
+                                </span>
+                            </div>
 
                             @if(!empty($paymentData->redirect_url))
                                 <div class="text-center mt-3">
@@ -892,49 +949,77 @@
                                         </div>
                                     </div>
 
-                                    <div class="col-md-6">
-                                        <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
-                                            <small class="text-soft d-block">
-                                                Tanggal rias
-                                            </small>
-
-                                            <strong class="text-brand-dark">
-                                                {{ $formatDate(
-                                                    $booking->makeup_date ?? null
-                                                ) }}
-                                            </strong>
+                                    @if($order->serviceAppointments->isEmpty() && $booking->makeup_date)
+                                        <div class="col-md-6">
+                                            <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
+                                                <small class="text-soft d-block">Tanggal rias (data lama)</small>
+                                                <strong class="text-brand-dark">
+                                                    {{ $formatDate($booking->makeup_date) }}
+                                                </strong>
+                                            </div>
                                         </div>
-                                    </div>
+                                    @endif
 
-                                    <div class="col-md-6">
-                                        <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
-                                            <small class="text-soft d-block">
-                                                Mulai sewa
-                                            </small>
-
-                                            <strong class="text-brand-dark">
-                                                {{ $formatDate(
-                                                    $booking->rental_start ?? null
-                                                ) }}
-                                            </strong>
+                                    @if($booking->rental_start || $booking->rental_end)
+                                        <div class="col-md-6">
+                                            <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
+                                                <small class="text-soft d-block">Mulai sewa barang</small>
+                                                <strong class="text-brand-dark">
+                                                    {{ $formatDate($booking->rental_start) }}
+                                                </strong>
+                                            </div>
                                         </div>
-                                    </div>
 
-                                    <div class="col-md-6">
-                                        <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
-                                            <small class="text-soft d-block">
-                                                Selesai sewa
-                                            </small>
-
-                                            <strong class="text-brand-dark">
-                                                {{ $formatDate(
-                                                    $booking->rental_end ?? null
-                                                ) }}
-                                            </strong>
+                                        <div class="col-md-6">
+                                            <div class="bg-cream-soft border-cream rounded-brand p-3 h-100">
+                                                <small class="text-soft d-block">Selesai sewa barang</small>
+                                                <strong class="text-brand-dark">
+                                                    {{ $formatDate($booking->rental_end) }}
+                                                </strong>
+                                            </div>
                                         </div>
-                                    </div>
+                                    @endif
                                 </div>
                             @endforeach
+                        </div>
+                    </div>
+                @endif
+
+                @if($order->serviceAppointments->isNotEmpty())
+                    <div class="card border-0 rounded-brand shadow-brand qs-reveal">
+                        <div class="card-body p-4 p-lg-5">
+                            <span class="badge badge-soft-brand rounded-pill px-3 py-2 mb-3">
+                                Jadwal Jasa Rias
+                            </span>
+                            <h3 class="fw-bold text-brand-dark mb-4">Detail Appointment</h3>
+
+                            <div class="vstack gap-3">
+                                @foreach($order->serviceAppointments as $appointment)
+                                    <div class="bg-cream-soft border-cream rounded-brand p-3">
+                                        <div class="d-flex justify-content-between gap-3 mb-2">
+                                            <strong class="text-brand-dark">
+                                                {{ $appointment->item->name ?? 'Jasa Rias' }}
+                                            </strong>
+                                            <span class="badge bg-info rounded-pill">
+                                                {{ ucwords(str_replace('_', ' ', $appointment->appointment_status)) }}
+                                            </span>
+                                        </div>
+                                        <div class="text-soft small">
+                                            <div>
+                                                {{ $formatDate($appointment->starts_at, 'd-m-Y H:i') }}
+                                                - {{ $formatDate($appointment->ends_at, 'H:i') }} WIB
+                                            </div>
+                                            <div>
+                                                {{ $appointment->people_count }} orang ·
+                                                {{ \App\Support\MakeupServiceOptions::locationLabel($appointment->location_type) }}
+                                            </div>
+                                            @if($appointment->location_address)
+                                                <div>{{ $appointment->location_address }}</div>
+                                            @endif
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
                         </div>
                     </div>
                 @endif
@@ -1448,6 +1533,11 @@
             |--------------------------------------------------------------------------
             */
 
+            const verifyStatusButton =
+                document.getElementById(
+                    'verify-payment-status'
+                );
+
             @if($isQrisPending)
                 const snapToken =
                     @json($paymentData->snap_token);
@@ -1457,50 +1547,116 @@
                         'reload-qris'
                     );
 
+                const snapError =
+                    document.getElementById(
+                        'snap-error'
+                    );
+
+                const snapErrorMessage =
+                    document.getElementById(
+                        'snap-error-message'
+                    );
+
+                function showSnapError(message) {
+                    const container =
+                        document.getElementById(
+                            'snap-container'
+                        );
+
+                    if (container) {
+                        container.innerHTML =
+                            '<div class="text-center text-soft py-5">'
+                            + '<i class="fa fa-triangle-exclamation fa-2x mb-3 d-block"></i>'
+                            + 'Pembayaran tertanam tidak dapat dimuat.'
+                            + '</div>';
+                    }
+
+                    if (snapError) {
+                        snapError.classList.remove('d-none');
+                    }
+
+                    if (snapErrorMessage && message) {
+                        snapErrorMessage.textContent = message;
+                    }
+                }
+
+                function midtransErrorMessage(result) {
+                    const statusMessage =
+                        result
+                        && typeof result.status_message === 'string'
+                            ? result.status_message.trim()
+                            : '';
+
+                    return statusMessage
+                        ? 'Midtrans menolak proses pembayaran: '
+                            + statusMessage
+                            + '. Gunakan QR baru jika transaksi sudah kedaluwarsa.'
+                        : 'Midtrans menolak proses pembayaran. Gunakan QR baru jika transaksi sudah kedaluwarsa, lalu coba kembali.';
+                }
+
                 function renderQris() {
                     const container =
                         document.getElementById(
                             'snap-container'
                         );
 
-                    if (
-                        !container
-                        || !window.snap
-                        || !snapToken
-                    ) {
+                    if (!container || !snapToken) {
                         return;
                     }
 
-                    container.innerHTML = '';
+                    if (!window.snap) {
+                        showSnapError(
+                            'Koneksi ke Midtrans gagal. Muat ulang QRIS atau gunakan tombol pembayaran Midtrans di bawah.'
+                        );
 
-                    window.snap.embed(
-                        snapToken,
-                        {
-                            embedId:
-                                'snap-container',
+                        return;
+                    }
 
-                            uiMode:
-                                'qr',
+                    if (snapError) {
+                        snapError.classList.add('d-none');
+                    }
 
-                            onSuccess:
-                                function () {
-                                    checkPaymentStatus();
-                                },
+                    container.innerHTML =
+                        '<div class="text-center text-soft py-5">'
+                        + '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>'
+                        + 'Memuat metode pembayaran...'
+                        + '</div>';
 
-                            onPending:
-                                function () {},
+                    try {
+                        window.snap.embed(
+                            snapToken,
+                            {
+                                embedId:
+                                    'snap-container',
 
-                            onError:
-                                function () {
-                                    alert(
-                                        'Pembayaran gagal diproses. Silakan tampilkan ulang QRIS.'
-                                    );
-                                },
+                                onSuccess:
+                                    function () {
+                                        checkPaymentStatus();
+                                    },
 
-                            onClose:
-                                function () {}
-                        }
-                    );
+                                onPending:
+                                    function () {
+                                        checkPaymentStatus();
+                                    },
+
+                                onError:
+                                    function (result) {
+                                        checkPaymentStatus();
+
+                                        showSnapError(
+                                            midtransErrorMessage(result)
+                                        );
+                                    },
+
+                                onClose:
+                                    function () {}
+                            }
+                        );
+                    } catch (error) {
+                        showSnapError(
+                            'Komponen pembayaran tidak dapat dibuka. Muat ulang QRIS atau gunakan tombol pembayaran Midtrans.'
+                        );
+                    }
                 }
 
                 renderQris();
@@ -1509,6 +1665,15 @@
                     reloadButton.addEventListener(
                         'click',
                         renderQris
+                    );
+                }
+
+                if (verifyStatusButton) {
+                    verifyStatusButton.addEventListener(
+                        'click',
+                        function () {
+                            checkPaymentStatus(true);
+                        }
                     );
                 }
             @endif
@@ -1580,6 +1745,26 @@
                 updateStoredOrderStatus(data);
 
                 if (!data.is_paid) {
+                    if (
+                        ['failed', 'expired', 'refunded']
+                            .includes(data.payment_status)
+                    ) {
+                        if (statusInterval) {
+                            window.clearInterval(
+                                statusInterval
+                            );
+                        }
+
+                        if (snapContainer) {
+                            snapContainer.innerHTML =
+                                '<div class="alert alert-danger rounded-brand m-0">'
+                                + '<strong>Pembayaran tidak dapat dilanjutkan.</strong><br>'
+                                + data.payment_status_label
+                                + '. Silakan buat checkout baru untuk memperoleh QR baru.'
+                                + '</div>';
+                        }
+                    }
+
                     return;
                 }
 
@@ -1620,16 +1805,23 @@
                 }
             }
 
-            function checkPaymentStatus() {
+            function checkPaymentStatus(forceCheck) {
                 if (
                     !shouldCheckPaymentStatus
                     || alreadyPaid
-                    || document.hidden
+                    || (document.hidden && !forceCheck)
                 ) {
-                    return;
+                    return Promise.resolve(null);
                 }
 
-                fetch(
+                if (verifyStatusButton) {
+                    verifyStatusButton.disabled = true;
+                    verifyStatusButton.innerHTML =
+                        '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>'
+                        + 'Memeriksa...';
+                }
+
+                return fetch(
                     statusUrl,
                     {
                         method: 'GET',
@@ -1656,7 +1848,15 @@
                         return response.json();
                     })
                     .then(updatePaymentUI)
-                    .catch(function () {});
+                    .catch(function () {})
+                    .finally(function () {
+                        if (verifyStatusButton && !alreadyPaid) {
+                            verifyStatusButton.disabled = false;
+                            verifyStatusButton.innerHTML =
+                                '<i class="fa fa-arrows-rotate me-2"></i>'
+                                + 'Periksa Status';
+                        }
+                    });
             }
 
             window.checkPaymentStatus =

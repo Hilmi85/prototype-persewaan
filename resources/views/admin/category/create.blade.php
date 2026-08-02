@@ -36,7 +36,7 @@
                                id="cat_name"
                                class="form-control @error('cat_name') is-invalid @enderror"
                                value="{{ old('cat_name') }}"
-                               placeholder="Contoh: Baju Adat"
+                               placeholder="Contoh: Pakaian Karnaval Wanita Anak-anak"
                                required>
                         @error('cat_name')
                             <div class="invalid-feedback">{{ $message }}</div>
