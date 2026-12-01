@@ -14,4 +14,5 @@
     <link rel="stylesheet" crossorigin href="{{ asset('assets/admin/css/admin-responsive.css') }}">
 
     @yield('css')
+    <link rel="stylesheet" href="{{ asset('assets/admin/css/quin-admin.css') }}">
 </head>

@@ -169,7 +169,7 @@
                             <select name="is_active" id="is_active"
                                     class="form-select @error('is_active') is-invalid @enderror" required>
                                 <option value="1" {{ old('is_active', $item->is_active) == 1 ? 'selected' : '' }}>Aktif</option>
-                                <option value="0" {{ old('is_active', $item->is_active) == 0 ? 'selected' : '' }}>Nonaktif</option>
+                                <option value="0" {{ old('is_active', $item->is_active) == 0 ? 'selected' : '' }}>Tidak Aktif</option>
                             </select>
                             @error('is_active')
                                 <div class="invalid-feedback">{{ $message }}</div>

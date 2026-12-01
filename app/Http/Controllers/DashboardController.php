@@ -37,7 +37,13 @@ class DashboardController extends Controller
         $activeItems = Item::where('is_active', true)
             ->count();
 
+        $inactiveItems = Item::where('is_active', false)
+            ->count();
+
         $activeBundles = Bundle::where('is_active', true)
+            ->count();
+
+        $inactiveBundles = Bundle::where('is_active', false)
             ->count();
 
         $pendingOrders = Order::whereIn('status', [
@@ -160,7 +166,9 @@ class DashboardController extends Controller
             'todayRevenue',
             'monthlyRevenue',
             'activeItems',
+            'inactiveItems',
             'activeBundles',
+            'inactiveBundles',
             'pendingOrders',
             'qrisPendingPayments',
             'expiredPendingCount',

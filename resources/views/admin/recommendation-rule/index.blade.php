@@ -108,7 +108,7 @@
                 <div class="card h-100">
                     <div class="card-body">
                         <small class="text-muted d-block mb-1">
-                            Rule Nonaktif
+                            Rule Tidak Aktif
                         </small>
 
                         <h3 class="text-secondary mb-0">
@@ -213,7 +213,7 @@
                                 Aktif
                             </option>
                             <option value="0" @selected(request('is_active') === '0')>
-                                Nonaktif
+                                Tidak Aktif
                             </option>
                         </select>
                     </div>
@@ -438,16 +438,12 @@
                                         </span>
                                     </td>
 
-                                    <td>
-                                        @if((bool) $rule->is_active)
-                                            <span class="badge bg-success">
-                                                Aktif
-                                            </span>
-                                        @else
-                                            <span class="badge bg-secondary">
-                                                Nonaktif
-                                            </span>
-                                        @endif
+                                    <td style="min-width: 180px;">
+                                        <x-admin.active-status
+                                            :active="$rule->is_active"
+                                            active-description="Dipakai oleh sistem rekomendasi."
+                                            inactive-description="Diabaikan oleh sistem rekomendasi."
+                                        />
                                     </td>
 
                                     <td>

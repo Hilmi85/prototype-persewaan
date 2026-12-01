@@ -208,11 +208,18 @@ class ItemController extends Controller
 
     public function updateStatus(Item $item)
     {
+        $isActive = ! (bool) $item->is_active;
+
         $item->update([
-            'is_active' => ! $item->is_active,
+            'is_active' => $isActive,
         ]);
 
-        return redirect()->route('items.index')->with('success', 'Status item berhasil diperbarui.');
+        return back()->with(
+            'success',
+            $isActive
+                ? 'Item berhasil diaktifkan dan dapat ditampilkan kepada pelanggan.'
+                : 'Item berhasil dinonaktifkan dan tidak ditampilkan kepada pelanggan.'
+        );
     }
 
     private function normalizeOptions(Request $request): void

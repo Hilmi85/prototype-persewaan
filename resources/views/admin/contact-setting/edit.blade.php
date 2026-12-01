@@ -51,7 +51,7 @@
             <label class="form-label">Status</label>
             <select name="is_active" class="form-select" required>
                 <option value="1" {{ old('is_active', $contactSetting->is_active) == 1 ? 'selected' : '' }}>Aktif</option>
-                <option value="0" {{ old('is_active', $contactSetting->is_active) == 0 ? 'selected' : '' }}>Nonaktif</option>
+                <option value="0" {{ old('is_active', $contactSetting->is_active) == 0 ? 'selected' : '' }}>Tidak Aktif</option>
             </select>
         </div>
     </div>

@@ -158,7 +158,7 @@
                                 Aktif
                             </option>
                             <option value="0" @selected(request('is_active') === '0')>
-                                Nonaktif
+                                Tidak Aktif
                             </option>
                         </select>
                     </div>
@@ -338,16 +338,12 @@
                                         @endif
                                     </td>
 
-                                    <td>
-                                        @if((bool) $bundle->is_active)
-                                            <span class="badge bg-success">
-                                                Aktif
-                                            </span>
-                                        @else
-                                            <span class="badge bg-secondary">
-                                                Nonaktif
-                                            </span>
-                                        @endif
+                                    <td style="min-width: 180px;">
+                                        <x-admin.active-status
+                                            :active="$bundle->is_active"
+                                            active-description="Tersedia untuk rekomendasi."
+                                            inactive-description="Tidak ditawarkan kepada pelanggan."
+                                        />
                                     </td>
 
                                     <td>

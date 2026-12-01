@@ -98,7 +98,7 @@
                                 Aktif
                             </option>
                             <option value="0" @selected(request('is_active') === '0')>
-                                Nonaktif
+                                Tidak Aktif
                             </option>
                         </select>
                     </div>
@@ -155,12 +155,12 @@
                                             <small class="text-muted d-block">Harga dasar per 3 hari</small>
                                         @endif
                                     </td>
-                                    <td>
-                                        @if($item->is_active)
-                                            <span class="badge bg-success">Aktif</span>
-                                        @else
-                                            <span class="badge bg-secondary">Nonaktif</span>
-                                        @endif
+                                    <td style="min-width: 180px;">
+                                        <x-admin.active-status
+                                            :active="$item->is_active"
+                                            active-description="Ditampilkan kepada pelanggan."
+                                            inactive-description="Disembunyikan dari pelanggan."
+                                        />
                                     </td>
                                     <td>
                                         <div class="d-flex flex-wrap gap-2">
@@ -168,10 +168,24 @@
                                                 <i class="bi bi-pencil-square"></i>
                                             </a>
 
-                                            <form action="{{ route('items.updateStatus', $item->id) }}" method="POST">
+                                            @php
+                                                $willActivate = ! (bool) $item->is_active;
+                                                $statusAction = $willActivate ? 'Aktifkan' : 'Nonaktifkan';
+                                            @endphp
+
+                                            <form
+                                                action="{{ route('items.updateStatus', $item->id) }}"
+                                                method="POST"
+                                                onsubmit="return confirm('{{ $statusAction }} item ini?')"
+                                            >
                                                 @csrf
-                                                <button type="submit" class="btn btn-sm btn-info text-white">
-                                                    <i class="bi bi-arrow-repeat"></i>
+                                                <button
+                                                    type="submit"
+                                                    class="btn btn-sm {{ $willActivate ? 'btn-success' : 'btn-secondary' }}"
+                                                    title="{{ $statusAction }} item"
+                                                >
+                                                    <i class="bi {{ $willActivate ? 'bi-check-circle' : 'bi-x-circle' }} me-1"></i>
+                                                    {{ $statusAction }}
                                                 </button>
                                             </form>
 

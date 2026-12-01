@@ -107,7 +107,7 @@
             <label class="form-label">Status <span class="text-danger">*</span></label>
             <select name="is_active" class="form-select" required>
                 <option value="1" {{ $selectedStatus == '1' ? 'selected' : '' }}>Aktif</option>
-                <option value="0" {{ $selectedStatus == '0' ? 'selected' : '' }}>Nonaktif</option>
+                <option value="0" {{ $selectedStatus == '0' ? 'selected' : '' }}>Tidak Aktif</option>
             </select>
         </div>
     </div>

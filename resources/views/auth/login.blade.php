@@ -1,494 +1,556 @@
 <!DOCTYPE html>
 <html lang="id" data-bs-theme="light">
 <head>
-    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login Admin - Quin Salon</title>
+    <meta name="theme-color" content="#f6f4f0">
+    <title>Masuk Admin - Quin Salon</title>
 
-    <link rel="stylesheet" crossorigin="" href="{{ asset('assets/admin/compiled/css/app.css') }}">
-    <link rel="stylesheet" crossorigin="" href="{{ asset('assets/admin/compiled/css/app-dark.css') }}">
-    <link rel="stylesheet" crossorigin="" href="{{ asset('assets/admin/compiled/css/auth.css') }}">
+    <link rel="stylesheet" href="{{ asset('assets/admin/compiled/css/app.css') }}">
+    <link rel="stylesheet" href="{{ asset('assets/admin/compiled/css/auth.css') }}">
     <link rel="icon" href="{{ asset('favicon.ico') }}" type="image/x-icon">
 
     <style>
         :root {
-            --primary: #8b5cf6;
-            --primary-dark: #6d28d9;
-            --secondary: #ec4899;
-            --soft-bg: #f8f5ff;
-            --text-dark: #2d2341;
-            --text-muted: #7c6f91;
-            --white: #ffffff;
+            color-scheme: light;
+            --ink: #302a25;
+            --muted: #81786f;
+            --accent: #795840;
+            --accent-dark: #5d402c;
+            --paper: #fffefd;
+            --canvas: #f6f4f0;
+            --line: #e8e2da;
+            --danger: #a33c38;
         }
 
-        * {
+        *,
+        *::before,
+        *::after {
             box-sizing: border-box;
         }
 
         body {
+            min-width: 320px;
             min-height: 100vh;
             margin: 0;
-            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            color: var(--ink);
             background:
-                radial-gradient(circle at top left, rgba(236, 72, 153, 0.18), transparent 32%),
-                radial-gradient(circle at bottom right, rgba(139, 92, 246, 0.22), transparent 35%),
-                linear-gradient(135deg, #fff7fb 0%, #f7f2ff 45%, #ffffff 100%);
+                radial-gradient(ellipse at 8% 8%, rgba(222, 205, 185, 0.25), transparent 34%),
+                var(--canvas);
+            font-family: Inter, "Segoe UI", Arial, sans-serif;
+            -webkit-font-smoothing: antialiased;
         }
 
         .login-page {
             min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 32px 18px;
+            min-height: 100svh;
+            display: grid;
+            place-items: center;
+            padding: clamp(18px, 4vw, 52px);
+        }
+
+        .login-shell {
+            display: grid;
+            grid-template-columns: minmax(0, 1.06fr) minmax(420px, 0.94fr);
+            width: min(100%, 1240px);
+            min-height: min(760px, calc(100svh - 64px));
+            overflow: hidden;
+            background: var(--paper);
+            border: 1px solid rgba(111, 83, 61, 0.11);
+            border-radius: 26px;
+            box-shadow: 0 28px 80px rgba(62, 45, 32, 0.12), 0 3px 12px rgba(62, 45, 32, 0.04);
+        }
+
+        .login-visual {
             position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            min-height: 680px;
+            padding: clamp(32px, 5vw, 60px);
             overflow: hidden;
+            color: #fffaf2;
+            background-image:
+                linear-gradient(180deg, rgba(41, 35, 31, 0.12) 0%, rgba(41, 35, 31, 0.08) 30%, rgba(41, 35, 31, 0.88) 100%),
+                url("{{ asset('img_item_upload/1778035670.jpg') }}");
+            background-position: center 38%;
+            background-size: cover;
         }
 
-        .login-page::before,
-        .login-page::after {
-            content: '';
+        .login-visual::after {
             position: absolute;
-            border-radius: 999px;
-            filter: blur(2px);
-            opacity: 0.55;
-            z-index: 0;
+            inset: 18px;
+            border: 1px solid rgba(255, 250, 242, 0.28);
+            border-radius: 18px;
+            content: "";
+            pointer-events: none;
         }
 
-        .login-page::before {
-            width: 280px;
-            height: 280px;
-            background: rgba(236, 72, 153, 0.18);
-            top: -80px;
-            left: -70px;
-        }
-
-        .login-page::after {
-            width: 340px;
-            height: 340px;
-            background: rgba(139, 92, 246, 0.18);
-            bottom: -120px;
-            right: -100px;
-        }
-
-        .login-wrapper {
-            width: 100%;
-            max-width: 1120px;
-            min-height: 650px;
-            background: rgba(255, 255, 255, 0.82);
-            backdrop-filter: blur(24px);
-            border: 1px solid rgba(255, 255, 255, 0.85);
-            border-radius: 34px;
-            box-shadow: 0 30px 90px rgba(80, 49, 130, 0.16);
-            overflow: hidden;
+        .brand-lockup,
+        .visual-copy {
             position: relative;
             z-index: 1;
-            display: grid;
-            grid-template-columns: 1.05fr 0.95fr;
         }
 
-        .login-hero {
-            padding: 48px;
-            color: #ffffff;
-            position: relative;
-            overflow: hidden;
-            background:
-                linear-gradient(135deg, rgba(109, 40, 217, 0.94), rgba(236, 72, 153, 0.9)),
-                radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.32), transparent 30%);
-        }
-
-        .login-hero::before {
-            content: '';
-            position: absolute;
-            width: 360px;
-            height: 360px;
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.14);
-            right: -130px;
-            top: -130px;
-        }
-
-        .login-hero::after {
-            content: '';
-            position: absolute;
-            width: 250px;
-            height: 250px;
-            border-radius: 999px;
-            border: 1px solid rgba(255, 255, 255, 0.22);
-            left: -70px;
-            bottom: -80px;
-        }
-
-        .brand-badge {
+        .brand-lockup {
             display: inline-flex;
             align-items: center;
-            gap: 10px;
-            padding: 10px 16px;
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.16);
-            border: 1px solid rgba(255, 255, 255, 0.24);
-            color: #ffffff;
+            gap: 13px;
+            width: fit-content;
+            color: inherit;
+            text-decoration: none;
+        }
+
+        .brand-mark {
+            display: grid;
+            width: 44px;
+            height: 44px;
+            place-items: center;
+            border: 1px solid rgba(255, 250, 242, 0.72);
+            border-radius: 50%;
+            color: #fffaf2;
+            font-family: Georgia, "Times New Roman", serif;
+            font-size: 1.35rem;
+            font-style: italic;
+        }
+
+        .brand-name {
+            display: block;
+            font-family: Georgia, "Times New Roman", serif;
+            font-size: 1.2rem;
+            letter-spacing: 0.02em;
+        }
+
+        .brand-caption {
+            display: block;
+            margin-top: 3px;
+            color: rgba(255, 250, 242, 0.76);
+            font-size: 0.64rem;
+            letter-spacing: 0.19em;
+            text-transform: uppercase;
+        }
+
+        .visual-eyebrow,
+        .form-eyebrow {
+            margin: 0 0 16px;
+            font-size: 0.68rem;
             font-weight: 700;
-            position: relative;
-            z-index: 1;
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
         }
 
-        .brand-logo {
-            width: 34px;
-            height: 34px;
-            border-radius: 12px;
-            background: rgba(255, 255, 255, 0.95);
-            color: var(--primary-dark);
-            display: inline-flex;
+        .visual-eyebrow {
+            display: flex;
             align-items: center;
-            justify-content: center;
-            font-weight: 900;
-            box-shadow: 0 10px 24px rgba(40, 20, 80, 0.16);
+            gap: 11px;
+            color: #ead0b0;
         }
 
-        .hero-content {
-            position: relative;
-            z-index: 1;
-            margin-top: 88px;
+        .visual-eyebrow::before {
+            width: 28px;
+            height: 1px;
+            background: #d7b993;
+            content: "";
         }
 
-        .hero-title {
-            font-size: clamp(2.2rem, 4vw, 4.2rem);
-            line-height: 1.05;
-            font-weight: 900;
-            letter-spacing: -1.8px;
-            margin-bottom: 22px;
-        }
-
-        .hero-desc {
-            max-width: 520px;
-            color: rgba(255, 255, 255, 0.86);
-            font-size: 1.05rem;
-            line-height: 1.8;
-            margin-bottom: 32px;
-        }
-
-        .hero-features {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 14px;
-            max-width: 520px;
-        }
-
-        .feature-card {
-            padding: 16px;
-            border-radius: 22px;
-            background: rgba(255, 255, 255, 0.15);
-            border: 1px solid rgba(255, 255, 255, 0.18);
-            backdrop-filter: blur(14px);
-        }
-
-        .feature-card i {
-            font-size: 1.3rem;
-            margin-bottom: 8px;
-            display: inline-block;
-        }
-
-        .feature-card h6 {
-            color: #ffffff;
-            margin-bottom: 4px;
-            font-weight: 800;
-        }
-
-        .feature-card p {
+        .visual-title {
+            max-width: 480px;
             margin: 0;
-            color: rgba(255, 255, 255, 0.76);
-            font-size: 0.86rem;
-            line-height: 1.5;
+            font-family: Georgia, "Times New Roman", serif;
+            font-size: clamp(2.5rem, 4.5vw, 4rem);
+            font-weight: 400;
+            letter-spacing: -0.045em;
+            line-height: 1.04;
         }
 
-        .login-form-section {
-            padding: 54px 48px;
+        .visual-description {
+            max-width: 430px;
+            margin: 20px 0 0;
+            color: rgba(255, 250, 242, 0.84);
+            font-size: 0.96rem;
+            line-height: 1.8;
+        }
+
+        .visual-note {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-top: 30px;
+            color: rgba(255, 250, 242, 0.8);
+            font-size: 0.77rem;
+            letter-spacing: 0.04em;
+        }
+
+        .visual-note::before {
+            width: 34px;
+            height: 1px;
+            background: #d7b993;
+            content: "";
+        }
+
+        .login-panel {
             display: flex;
             align-items: center;
             justify-content: center;
-            background: rgba(255, 255, 255, 0.72);
+            padding: clamp(34px, 6vw, 76px);
+            background: var(--paper);
         }
 
         .login-card {
             width: 100%;
-            max-width: 430px;
+            max-width: 390px;
         }
 
         .mobile-brand {
             display: none;
             align-items: center;
             gap: 12px;
-            margin-bottom: 28px;
+            margin-bottom: 42px;
         }
 
-        .mobile-brand .brand-logo {
-            background: linear-gradient(135deg, var(--primary), var(--secondary));
-            color: #ffffff;
+        .mobile-brand .brand-mark {
+            border-color: #d6c5b5;
+            color: var(--accent);
+        }
+
+        .mobile-brand .brand-name {
+            color: var(--ink);
+        }
+
+        .mobile-brand .brand-caption {
+            color: var(--muted);
+        }
+
+        .form-eyebrow {
+            margin-bottom: 12px;
+            color: var(--accent);
         }
 
         .login-title {
-            color: var(--text-dark);
-            font-weight: 900;
-            font-size: 2.25rem;
-            letter-spacing: -1px;
-            margin-bottom: 10px;
+            margin: 0;
+            color: var(--ink);
+            font-family: Georgia, "Times New Roman", serif;
+            font-size: clamp(2.3rem, 3.2vw, 2.9rem);
+            font-weight: 400;
+            letter-spacing: -0.045em;
+            line-height: 1.12;
         }
 
         .login-subtitle {
-            color: var(--text-muted);
-            line-height: 1.7;
-            margin-bottom: 32px;
+            margin: 13px 0 32px;
+            color: var(--muted);
+            font-size: 0.92rem;
+            line-height: 1.75;
+        }
+
+        .alert-custom,
+        .alert-success-custom {
+            margin-bottom: 22px;
+            padding: 14px 16px;
+            border: 1px solid transparent;
+            border-radius: 12px;
+            font-size: 0.86rem;
+            line-height: 1.55;
         }
 
         .alert-custom {
-            border: 0;
-            border-radius: 18px;
-            padding: 14px 16px;
-            background: #fff1f2;
-            color: #be123c;
-            font-size: 0.92rem;
-            margin-bottom: 22px;
+            border-color: #f0d4d0;
+            background: #fff5f3;
+            color: var(--danger);
         }
 
         .alert-success-custom {
-            border: 0;
-            border-radius: 18px;
-            padding: 14px 16px;
-            background: #ecfdf5;
-            color: #047857;
-            font-size: 0.92rem;
-            margin-bottom: 22px;
+            border-color: #d6e8d8;
+            background: #f4faf4;
+            color: #3e704b;
+        }
+
+        .alert-custom strong,
+        .alert-success-custom strong {
+            display: block;
+            margin-bottom: 2px;
+        }
+
+        .field {
+            margin-bottom: 21px;
         }
 
         .form-label {
-            color: var(--text-dark);
-            font-weight: 700;
+            display: block;
             margin-bottom: 8px;
+            color: #453a32;
+            font-size: 0.82rem;
+            font-weight: 650;
         }
 
-        .input-group-custom {
+        .input-wrap {
             position: relative;
-            margin-bottom: 20px;
         }
 
         .input-icon {
             position: absolute;
             top: 50%;
-            left: 18px;
+            left: 16px;
+            z-index: 1;
+            color: #9a887a;
+            font-size: 1rem;
             transform: translateY(-50%);
-            color: var(--primary);
-            font-size: 1.12rem;
-            z-index: 2;
+            pointer-events: none;
         }
 
         .form-control-custom {
+            display: block;
             width: 100%;
-            min-height: 58px;
-            border-radius: 18px;
-            border: 1px solid #eadff8;
-            background: #ffffff;
-            color: var(--text-dark);
-            padding: 15px 48px 15px 50px;
-            font-size: 0.98rem;
-            transition: 0.2s ease;
-            box-shadow: 0 10px 28px rgba(109, 40, 217, 0.04);
+            min-height: 54px;
+            padding: 13px 48px 13px 46px;
+            border: 1px solid var(--line);
+            border-radius: 11px;
+            outline: none;
+            background: #fdfbf8;
+            color: var(--ink);
+            font: inherit;
+            font-size: 0.9rem;
+            transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+        }
+
+        .form-control-custom::placeholder {
+            color: #a99d93;
+        }
+
+        .form-control-custom:hover {
+            border-color: #d8cabb;
         }
 
         .form-control-custom:focus {
-            border-color: rgba(139, 92, 246, 0.75);
-            box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.12);
+            border-color: #a97d60;
             outline: none;
+            background: #fff;
+            box-shadow: 0 0 0 4px rgba(138, 91, 67, 0.1);
+        }
+
+        .form-control-custom.is-invalid {
+            border-color: #c96861;
         }
 
         .password-toggle {
             position: absolute;
             top: 50%;
-            right: 16px;
-            transform: translateY(-50%);
+            right: 10px;
+            display: grid;
+            width: 36px;
+            height: 36px;
+            place-items: center;
+            padding: 0;
             border: 0;
+            border-radius: 8px;
             background: transparent;
-            color: #9a8baa;
-            font-size: 1.1rem;
+            color: #8b7a6d;
+            font-size: 1rem;
             cursor: pointer;
-            z-index: 3;
+            transform: translateY(-50%);
         }
 
         .password-toggle:hover {
-            color: var(--primary);
+            background: #f2ece5;
+            color: var(--accent-dark);
+        }
+
+        .password-toggle:focus-visible,
+        .remember-label input:focus-visible,
+        .remember-row a:focus-visible,
+        .btn-login:focus-visible {
+            outline: 3px solid rgba(138, 91, 67, 0.3);
+            outline-offset: 3px;
         }
 
         .invalid-feedback-custom {
-            color: #dc2626;
-            font-size: 0.86rem;
-            margin-top: 7px;
             display: block;
+            margin-top: 7px;
+            color: var(--danger);
+            font-size: 0.79rem;
         }
 
         .remember-row {
             display: flex;
-            justify-content: space-between;
             align-items: center;
+            justify-content: space-between;
             gap: 14px;
-            margin-bottom: 28px;
-            color: var(--text-muted);
-            font-size: 0.93rem;
+            margin: 4px 0 26px;
+            color: var(--muted);
+            font-size: 0.79rem;
+        }
+
+        .remember-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            cursor: pointer;
+        }
+
+        .remember-label input {
+            width: 15px;
+            height: 15px;
+            margin: 0;
+            accent-color: var(--accent);
         }
 
         .remember-row a {
-            color: var(--primary-dark);
-            font-weight: 700;
+            color: var(--accent-dark);
+            font-weight: 650;
             text-decoration: none;
         }
 
         .remember-row a:hover {
             text-decoration: underline;
+            text-underline-offset: 3px;
         }
 
         .btn-login {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
             width: 100%;
-            min-height: 58px;
-            border: 0;
-            border-radius: 18px;
-            background: linear-gradient(135deg, var(--primary-dark), var(--secondary));
-            color: #ffffff;
-            font-weight: 900;
-            font-size: 1rem;
-            box-shadow: 0 18px 38px rgba(139, 92, 246, 0.28);
-            transition: 0.25s ease;
+            min-height: 55px;
+            border: 1px solid var(--accent-dark);
+            border-radius: 11px;
+            background: var(--accent-dark);
+            color: #fffaf4;
+            font: inherit;
+            font-size: 0.9rem;
+            font-weight: 650;
+            letter-spacing: 0.015em;
+            cursor: pointer;
+            transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
         }
 
         .btn-login:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 22px 45px rgba(139, 92, 246, 0.36);
+            border-color: #583726;
+            background: #583726;
+            transform: translateY(-1px);
+        }
+
+        .btn-login i {
+            font-size: 0.95rem;
         }
 
         .login-footer {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
             margin-top: 28px;
-            padding: 16px;
-            border-radius: 18px;
-            background: var(--soft-bg);
-            color: var(--text-muted);
-            font-size: 0.88rem;
-            line-height: 1.6;
-            text-align: center;
+            padding-top: 20px;
+            border-top: 1px solid #eee8e1;
+            color: #91867d;
+            font-size: 0.76rem;
+            line-height: 1.65;
         }
 
-        @media (max-width: 991px) {
-            .login-wrapper {
-                grid-template-columns: 1fr;
-                max-width: 540px;
+        .login-footer i {
+            margin-top: 2px;
+            color: #a27c60;
+        }
+
+        @media (max-width: 920px) {
+            .login-shell {
+                grid-template-columns: minmax(0, 1fr);
+                width: min(100%, 520px);
                 min-height: auto;
+                border-radius: 22px;
             }
 
-            .login-hero {
+            .login-visual {
                 display: none;
             }
 
-            .login-form-section {
-                padding: 40px 26px;
+            .login-panel {
+                min-height: 660px;
+                padding: clamp(32px, 8vw, 58px);
             }
 
             .mobile-brand {
                 display: flex;
             }
-
-            .login-title {
-                font-size: 1.9rem;
-            }
         }
 
         @media (max-width: 480px) {
             .login-page {
-                padding: 18px 12px;
+                padding: 12px;
             }
 
-            .login-wrapper {
-                border-radius: 26px;
+            .login-shell {
+                border-radius: 18px;
             }
 
-            .login-form-section {
-                padding: 32px 20px;
+            .login-panel {
+                min-height: min(680px, calc(100svh - 24px));
+                padding: 30px 22px;
+            }
+
+            .mobile-brand {
+                margin-bottom: 34px;
+            }
+
+            .login-subtitle {
+                margin-bottom: 26px;
             }
 
             .remember-row {
                 align-items: flex-start;
                 flex-direction: column;
+                gap: 13px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *,
+            *::before,
+            *::after {
+                scroll-behavior: auto !important;
+                transition-duration: 0.01ms !important;
             }
         }
     </style>
 </head>
 
 <body>
-    <script src="{{ asset('assets/admin/static/js/initTheme.js') }}"></script>
-
     <main class="login-page">
-        <section class="login-wrapper">
-            <div class="login-hero">
-                <div class="brand-badge">
-                    <span class="brand-logo">Q</span>
-                    <span>Quin Salon Admin</span>
-                </div>
+        <section class="login-shell" aria-label="Login admin Quin Salon">
+            <aside class="login-visual" aria-label="Quin Salon">
+                <a class="brand-lockup" href="{{ url('/') }}" aria-label="Quin Salon">
+                    <span class="brand-mark" aria-hidden="true">Q</span>
+                    <span>
+                        <span class="brand-name">Quin Salon</span>
+                        <span class="brand-caption">Busana &amp; rias pilihan</span>
+                    </span>
+                </a>
 
-                <div class="hero-content">
-                    <h1 class="hero-title">
-                        Kelola Persewaan dengan Lebih Mudah
-                    </h1>
-
-                    <p class="hero-desc">
-                        Panel admin Quin Salon membantu mengelola data customer, item sewa,
-                        booking, pembayaran, pengembalian, dan laporan secara lebih rapi.
+                <div class="visual-copy">
+                    <p class="visual-eyebrow">PENGELOLAAN YANG TERTATA</p>
+                    <h1 class="visual-title">Persiapan yang rapi untuk setiap momen istimewa.</h1>
+                    <p class="visual-description">
+                        Kelola persewaan busana, jadwal rias, dan pesanan pelanggan dalam satu ruang kerja.
                     </p>
-
-                    <div class="hero-features">
-                        <div class="feature-card">
-                            <i class="bi bi-bag-check"></i>
-                            <h6>Manajemen Order</h6>
-                            <p>Pantau pesanan customer dari awal sampai selesai.</p>
-                        </div>
-
-                        <div class="feature-card">
-                            <i class="bi bi-calendar2-check"></i>
-                            <h6>Booking Sewa</h6>
-                            <p>Kelola jadwal sewa dan pengembalian dengan jelas.</p>
-                        </div>
-
-                        <div class="feature-card">
-                            <i class="bi bi-credit-card"></i>
-                            <h6>Pembayaran</h6>
-                            <p>Kontrol status pembayaran tunai maupun QRIS.</p>
-                        </div>
-
-                        <div class="feature-card">
-                            <i class="bi bi-box-seam"></i>
-                            <h6>Stok Item</h6>
-                            <p>Monitor item, varian, bundle, dan ketersediaan stok.</p>
-                        </div>
-                    </div>
+                    <div class="visual-note">Quin Salon &middot; Administrasi</div>
                 </div>
-            </div>
+            </aside>
 
-            <div class="login-form-section">
+            <section class="login-panel" aria-labelledby="login-title">
                 <div class="login-card">
-                    <div class="mobile-brand">
-                        <span class="brand-logo">Q</span>
-                        <div>
-                            <strong>Quin Salon</strong>
-                            <div style="font-size: 0.85rem; color: var(--text-muted);">
-                                Admin Panel
-                            </div>
-                        </div>
+                    <div class="mobile-brand" aria-label="Quin Salon">
+                        <span class="brand-mark" aria-hidden="true">Q</span>
+                        <span>
+                            <span class="brand-name">Quin Salon</span>
+                            <span class="brand-caption">Panel administrasi</span>
+                        </span>
                     </div>
 
-                    <h2 class="login-title">Selamat Datang</h2>
-                    <p class="login-subtitle">
-                        Silakan masuk menggunakan akun admin untuk mengelola sistem persewaan Quin Salon.
-                    </p>
+                    <p class="form-eyebrow">Panel administrasi</p>
+                    <h2 id="login-title" class="login-title">Selamat datang kembali</h2>
+                    <p class="login-subtitle">Masuk untuk mengelola koleksi, penyewaan, dan layanan Quin Salon.</p>
 
                     @if (session('status'))
-                        <div class="alert-success-custom" role="status">
-                            {{ session('status') }}
-                        </div>
+                        <div class="alert-success-custom" role="status">{{ session('status') }}</div>
                     @endif
 
                     @if (session('session_expired'))
@@ -499,8 +561,8 @@
                     @endif
 
                     @if ($errors->any())
-                        <div class="alert-custom">
-                            <strong>Login gagal.</strong>
+                        <div class="alert-custom" role="alert">
+                            <strong>Belum berhasil masuk.</strong>
                             <div>Periksa kembali email dan password yang kamu masukkan.</div>
                         </div>
                     @endif
@@ -508,10 +570,10 @@
                     <form method="POST" action="{{ route('admin.login.store') }}">
                         @csrf
 
-                        <div class="mb-3">
-                            <label for="email" class="form-label">Email Admin</label>
-                            <div class="input-group-custom">
-                                <i class="bi bi-envelope input-icon"></i>
+                        <div class="field">
+                            <label for="email" class="form-label">Email admin</label>
+                            <div class="input-wrap">
+                                <i class="bi bi-envelope input-icon" aria-hidden="true"></i>
                                 <input
                                     id="email"
                                     type="email"
@@ -521,18 +583,18 @@
                                     value="{{ old('email') }}"
                                     required
                                     autofocus
-                                    autocomplete="email">
+                                    autocomplete="email"
+                                    @error('email') aria-invalid="true" aria-describedby="email-error" @enderror>
                             </div>
-
                             @error('email')
-                                <span class="invalid-feedback-custom">{{ $message }}</span>
+                                <span id="email-error" class="invalid-feedback-custom">{{ $message }}</span>
                             @enderror
                         </div>
 
-                        <div class="mb-2">
+                        <div class="field">
                             <label for="password" class="form-label">Password</label>
-                            <div class="input-group-custom">
-                                <i class="bi bi-shield-lock input-icon"></i>
+                            <div class="input-wrap">
+                                <i class="bi bi-shield-lock input-icon" aria-hidden="true"></i>
                                 <input
                                     id="password"
                                     type="password"
@@ -540,28 +602,27 @@
                                     placeholder="Masukkan password"
                                     name="password"
                                     required
-                                    autocomplete="current-password">
-
-                                <button class="password-toggle" type="button" onclick="togglePassword()">
-                                    <i id="passwordIcon" class="bi bi-eye"></i>
+                                    autocomplete="current-password"
+                                    @error('password') aria-invalid="true" aria-describedby="password-error" @enderror>
+                                <button
+                                    class="password-toggle"
+                                    type="button"
+                                    aria-label="Tampilkan password"
+                                    aria-controls="password"
+                                    aria-pressed="false"
+                                    onclick="togglePassword(this)">
+                                    <i id="passwordIcon" class="bi bi-eye" aria-hidden="true"></i>
                                 </button>
                             </div>
-
                             @error('password')
-                                <span class="invalid-feedback-custom">{{ $message }}</span>
+                                <span id="password-error" class="invalid-feedback-custom">{{ $message }}</span>
                             @enderror
                         </div>
 
                         <div class="remember-row">
-                            <label class="d-flex align-items-center gap-2 mb-0">
-                                <input
-                                    id="remember"
-                                    type="checkbox"
-                                    name="remember"
-                                    value="1"
-                                    class="form-check-input mt-0"
-                                    @checked(old('remember'))>
-                                <span>Tetap masuk di perangkat ini</span>
+                            <label for="remember" class="remember-label">
+                                <input id="remember" type="checkbox" name="remember" value="1" @checked(old('remember'))>
+                                <span>Ingat saya di perangkat ini</span>
                             </label>
 
                             @if (Route::has('password.request'))
@@ -570,33 +631,31 @@
                         </div>
 
                         <button type="submit" class="btn-login">
-                            Masuk ke Dashboard
+                            <span>Masuk ke dashboard</span>
+                            <i class="bi bi-arrow-right" aria-hidden="true"></i>
                         </button>
                     </form>
 
                     <div class="login-footer">
-                        Akses halaman ini hanya untuk admin Quin Salon.
-                        Pastikan akun dan password tidak dibagikan kepada pihak lain.
+                        <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                        <span>Akses terbatas untuk administrator Quin Salon. Jaga kerahasiaan akun kamu.</span>
                     </div>
                 </div>
-            </div>
+            </section>
         </section>
     </main>
 
     <script>
-        function togglePassword() {
+        function togglePassword(button) {
             const passwordInput = document.getElementById('password');
             const passwordIcon = document.getElementById('passwordIcon');
+            const isVisible = passwordInput.type === 'password';
 
-            if (passwordInput.type === 'password') {
-                passwordInput.type = 'text';
-                passwordIcon.classList.remove('bi-eye');
-                passwordIcon.classList.add('bi-eye-slash');
-            } else {
-                passwordInput.type = 'password';
-                passwordIcon.classList.remove('bi-eye-slash');
-                passwordIcon.classList.add('bi-eye');
-            }
+            passwordInput.type = isVisible ? 'text' : 'password';
+            passwordIcon.classList.toggle('bi-eye', !isVisible);
+            passwordIcon.classList.toggle('bi-eye-slash', isVisible);
+            button.setAttribute('aria-pressed', String(isVisible));
+            button.setAttribute('aria-label', isVisible ? 'Sembunyikan password' : 'Tampilkan password');
         }
     </script>
 </body>

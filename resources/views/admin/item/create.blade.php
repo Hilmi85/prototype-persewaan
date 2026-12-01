@@ -390,7 +390,7 @@ Aktif
 
 
 <option value="0">
-Nonaktif
+Tidak Aktif
 </option>
 
 

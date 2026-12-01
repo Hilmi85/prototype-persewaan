@@ -659,12 +659,22 @@
 
                         <div class="d-flex justify-content-between mb-2">
                             <span class="text-muted">Item Aktif</span>
-                            <strong>{{ number_format($activeItems ?? 0, 0, ',', '.') }}</strong>
+                            <strong class="text-success">{{ number_format($activeItems ?? 0, 0, ',', '.') }}</strong>
+                        </div>
+
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="text-muted">Item Tidak Aktif</span>
+                            <strong class="text-secondary">{{ number_format($inactiveItems ?? 0, 0, ',', '.') }}</strong>
+                        </div>
+
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="text-muted">Bundle Aktif</span>
+                            <strong class="text-success">{{ number_format($activeBundles ?? 0, 0, ',', '.') }}</strong>
                         </div>
 
                         <div class="d-flex justify-content-between">
-                            <span class="text-muted">Bundle Aktif</span>
-                            <strong>{{ number_format($activeBundles ?? 0, 0, ',', '.') }}</strong>
+                            <span class="text-muted">Bundle Tidak Aktif</span>
+                            <strong class="text-secondary">{{ number_format($inactiveBundles ?? 0, 0, ',', '.') }}</strong>
                         </div>
                     </div>
                 </div>

@@ -581,7 +581,7 @@
                 value="0"
                 {{ $selectedStatus === '0' ? 'selected' : '' }}
             >
-                Nonaktif
+                Tidak Aktif
             </option>
         </select>
 

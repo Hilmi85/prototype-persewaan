@@ -70,7 +70,11 @@
                             <i class="bi bi-grid-3x3-gap-fill"></i>
                         </div>
                     </div>
-                    <small class="text-muted">{{ number_format($summary['active_variants'] ?? 0, 0, ',', '.') }} varian aktif</small>
+                    <small class="text-muted">
+                        {{ number_format($summary['active_variants'] ?? 0, 0, ',', '.') }} aktif
+                        &middot;
+                        {{ number_format(($summary['total_variants'] ?? 0) - ($summary['active_variants'] ?? 0), 0, ',', '.') }} tidak aktif
+                    </small>
                 </div>
             </div>
         </div>
@@ -194,7 +198,7 @@
                             Aktif
                         </option>
                         <option value="0" @selected(request('is_active') === '0')>
-                            Nonaktif
+                            Tidak Aktif
                         </option>
                     </select>
                 </div>
@@ -223,15 +227,6 @@
                                 $reservedToday = (int) ($variant->reserved_today ?? 0);
                                 $availableToday = (int) ($variant->effective_available_today ?? max(0, min($totalStock, $availableStock) - $reservedToday));
                                 $heldStock = max(0, $totalStock - $availableStock);
-
-                                /*
-                                |--------------------------------------------------------------------------
-                                | Backward compatibility variable
-                                |--------------------------------------------------------------------------
-                                | Variabel ini ditambahkan agar bagian view lama yang masih memakai
-                                | $bookedStock tidak error. Secara konsep baru, bookedStock = booking aktif hari ini.
-                                */
-                                $bookedStock = $reservedToday;
 
                                 $stockPercent = $totalStock > 0 ? min(100, round(($availableToday / $totalStock) * 100)) : 0;
                                 $stockBadge = $availableToday <= 0 ? 'danger' : ($availableToday <= 2 ? 'warning text-dark' : 'success');
@@ -302,42 +297,17 @@
                                         Siap sewa global: {{ $availableStock }}
                                     </small>
                                 </td>
-                                    <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <span class="fw-semibold">
-                                            {{ $availableStock }} tersedia
-                                        </span>
-                                        <span class="text-muted">
-                                            / {{ $totalStock }} total
-                                        </span>
-                                    </div>
-
-                                    <div class="progress mb-2" style="height: 8px;">
-                                        <div class="progress-bar bg-{{ str_contains($stockBadge, 'warning') ? 'warning' : $stockBadge }}"
-                                             role="progressbar"
-                                             style="width: {{ $stockPercent }}%;"
-                                             aria-valuenow="{{ $stockPercent }}"
-                                             aria-valuemin="0"
-                                             aria-valuemax="100"></div>
-                                    </div>
-
-                                    <div class="d-flex flex-wrap gap-1">
-                                        <span class="badge bg-{{ $stockBadge }}">{{ $stockLabel }}</span>
-                                        @if($bookedStock > 0)
-                                            <span class="badge bg-info">{{ $bookedStock }} tersewa/dipesan</span>
-                                        @endif
-                                    </div>
-                                </td>
 
                                 <td>
                                     Rp{{ number_format($variant->daily_price ?? 0, 0, ',', '.') }}
                                 </td>
 
-                                <td>
-                                    @if($variant->is_active)
-                                        <span class="badge bg-primary">Aktif</span>
-                                    @else
-                                        <span class="badge bg-secondary">Nonaktif</span>
-                                    @endif
+                                <td style="min-width: 180px;">
+                                    <x-admin.active-status
+                                        :active="$variant->is_active"
+                                        active-description="Dapat dipilih saat stok tersedia."
+                                        inactive-description="Tidak dapat dipilih pelanggan."
+                                    />
                                 </td>
 
                                 <td>
@@ -381,7 +351,8 @@
                     $item = $variant->item;
                     $totalStock = (int) ($variant->stock ?? 0);
                     $availableStock = (int) ($variant->available_stock ?? 0);
-                    $bookedStock = max(0, $totalStock - $availableStock);
+                    $reservedToday = (int) ($variant->reserved_today ?? 0);
+                    $heldStock = max(0, $totalStock - $availableStock);
                 @endphp
 
                 <div class="modal fade" id="stockModal{{ $variant->id }}" tabindex="-1" aria-labelledby="stockModalLabel{{ $variant->id }}" aria-hidden="true">
@@ -404,8 +375,11 @@
                                         <small class="text-muted">
                                             Varian: {{ $variant->size ?? '-' }}{{ $variant->color ? ' / ' . $variant->color : '' }}<br>
                                             Stok tersedia saat ini: <strong>{{ $availableStock }}</strong> dari <strong>{{ $totalStock }}</strong> total.
-                                            @if($bookedStock > 0)
-                                                <br>Sedang tersewa/dipesan: <strong>{{ $bookedStock }}</strong>.
+                                            @if($reservedToday > 0)
+                                                <br>Dipesan hari ini: <strong>{{ $reservedToday }}</strong>.
+                                            @endif
+                                            @if($heldStock > 0)
+                                                <br>Stok tidak siap sewa: <strong>{{ $heldStock }}</strong>.
                                             @endif
                                         </small>
                                     </div>

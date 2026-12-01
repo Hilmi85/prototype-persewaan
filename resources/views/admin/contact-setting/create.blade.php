@@ -49,7 +49,7 @@
             <label class="form-label">Status</label>
             <select name="is_active" class="form-select" required>
                 <option value="1">Aktif</option>
-                <option value="0">Nonaktif</option>
+                <option value="0">Tidak Aktif</option>
             </select>
         </div>
     </div>

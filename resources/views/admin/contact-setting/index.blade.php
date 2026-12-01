@@ -38,12 +38,12 @@
                         <td>{{ $contact->contact_name }}</td>
                         <td>{{ $contact->whatsapp_number }}</td>
                         <td>{{ $contact->whatsapp_url ?? '-' }}</td>
-                        <td>
-                            @if($contact->is_active)
-                                <span class="badge bg-success">Aktif</span>
-                            @else
-                                <span class="badge bg-secondary">Nonaktif</span>
-                            @endif
+                        <td style="min-width: 180px;">
+                            <x-admin.active-status
+                                :active="$contact->is_active"
+                                active-description="Ditampilkan kepada pelanggan."
+                                inactive-description="Tidak ditampilkan kepada pelanggan."
+                            />
                         </td>
                         <td>
                             <div class="d-flex gap-2">

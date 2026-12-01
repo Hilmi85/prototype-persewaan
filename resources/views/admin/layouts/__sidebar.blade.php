@@ -1,168 +1,148 @@
-<div id="sidebar">
+<aside id="sidebar" aria-label="Navigasi admin">
     <div class="sidebar-wrapper active">
-        <div class="sidebar-header position-relative">
-            <div class="d-flex justify-content-between align-items-center">
-                <h4 class="logo mb-0">
-                    <a href="{{ route('dashboard') }}">Quin Salon</a>
-                </h4>
-
-                <div class="theme-toggle d-flex gap-2 align-items-center mt-2">
-                    <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true"
-                        role="img" class="iconify iconify--system-uicons" width="20" height="20"
-                        preserveAspectRatio="xMidYMid meet" viewBox="0 0 21 21">
-                        <g fill="none" fill-rule="evenodd" stroke="currentColor" stroke-linecap="round"
-                            stroke-linejoin="round">
-                            <path
-                                d="M10.5 14.5c2.219 0 4-1.763 4-3.982a4.003 4.003 0 0 0-4-4.018c-2.219 0-4 1.781-4 4c0 2.219 1.781 4 4 4zM4.136 4.136L5.55 5.55m9.9 9.9l1.414 1.414M1.5 10.5h2m14 0h2M4.135 16.863L5.55 15.45m9.899-9.9l1.414-1.415M10.5 19.5v-2m0-14v-2"
-                                opacity=".3"></path>
-                            <g transform="translate(-210 -1)">
-                                <path d="M220.5 2.5v2m6.5.5l-1.5 1.5"></path>
-                                <circle cx="220.5" cy="11.5" r="4"></circle>
-                                <path d="m214 5l1.5 1.5m5 14v-2m6.5-.5l-1.5-1.5M214 18l1.5-1.5m-4-5h2m14 0h2"></path>
-                            </g>
-                        </g>
-                    </svg>
-
-                    <div class="form-check form-switch fs-6">
-                        <input class="form-check-input me-0" type="checkbox" id="toggle-dark" style="cursor: pointer">
-                        <label class="form-check-label"></label>
-                    </div>
-
-                    <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true"
-                        role="img" class="iconify iconify--mdi" width="20" height="20"
-                        preserveAspectRatio="xMidYMid meet" viewBox="0 0 24 24">
-                        <path fill="currentColor"
-                            d="m17.75 4.09l-2.53 1.94l.91 3.06l-2.63-1.81l-2.63 1.81l.91-3.06l-2.53-1.94L12.44 4l1.06-3l1.06 3l3.19.09m3.5 6.91l-1.64 1.25l.59 1.98l-1.7-1.17l-1.7 1.17l.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95l2.06.05m-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85c-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14c.4-.4.82-.76 1.27-1.08c.75-.53 1.93.36 1.85 1.19c-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82c-2.81 3.14-2.7 7.96.31 10.98c3.02 3.01 7.84 3.12 10.98.31Z">
-                        </path>
-                    </svg>
-                </div>
+        <div class="sidebar-header">
+            <div class="sidebar-topline">
+                <a href="{{ route('dashboard') }}" class="sidebar-brand" aria-label="Quin Salon, dashboard">
+                    <span class="sidebar-brand-mark" aria-hidden="true">Q</span>
+                    <span class="sidebar-brand-copy">
+                        <span class="sidebar-brand-name">Quin Salon</span>
+                        <span class="sidebar-brand-caption">Panel administrasi</span>
+                    </span>
+                </a>
 
                 <div class="sidebar-toggler x">
-                    <a href="#" class="sidebar-hide d-xl-none d-block">
-                        <i class="bi bi-x bi-middle"></i>
+                    <a href="#" class="sidebar-hide d-xl-none" aria-label="Tutup navigasi">
+                        <i class="bi bi-x-lg"></i>
                     </a>
+                </div>
+            </div>
+
+            <div class="sidebar-tools">
+                <span class="sidebar-tools-label">Tampilan</span>
+                <div class="sidebar-tools-control" aria-label="Pengaturan tema">
+                    <i class="bi bi-sun" aria-hidden="true"></i>
+                    <div class="form-check form-switch">
+                        <input
+                            class="form-check-input"
+                            type="checkbox"
+                            id="toggle-dark"
+                            aria-label="Aktifkan mode gelap">
+                        <label class="form-check-label" for="toggle-dark">Mode gelap</label>
+                    </div>
+                    <i class="bi bi-moon-stars" aria-hidden="true"></i>
                 </div>
             </div>
         </div>
 
-        <div class="sidebar-menu">
+        <nav class="sidebar-menu" aria-label="Menu utama">
             <ul class="menu">
-                <li class="sidebar-title">Menu Admin</li>
-
+                <li class="sidebar-title">Ringkasan</li>
                 <li class="sidebar-item {{ request()->routeIs('dashboard') ? 'active' : '' }}">
-                    <a href="{{ route('dashboard') }}" class="sidebar-link">
-                        <i class="bi bi-grid-fill"></i>
+                    <a href="{{ route('dashboard') }}" class="sidebar-link" @if(request()->routeIs('dashboard')) aria-current="page" @endif>
+                        <i class="bi bi-grid-fill" aria-hidden="true"></i>
                         <span>Dashboard</span>
                     </a>
                 </li>
 
+                <li class="sidebar-title">Operasional</li>
                 <li class="sidebar-item {{ request()->routeIs('orders.*') ? 'active' : '' }}">
-                    <a href="{{ route('orders.index') }}" class="sidebar-link">
-                        <i class="bi bi-receipt-cutoff"></i>
+                    <a href="{{ route('orders.index') }}" class="sidebar-link" @if(request()->routeIs('orders.*')) aria-current="page" @endif>
+                        <i class="bi bi-receipt-cutoff" aria-hidden="true"></i>
                         <span>Data Order</span>
                     </a>
                 </li>
-
                 <li class="sidebar-item {{ request()->routeIs('payments.*') ? 'active' : '' }}">
-                    <a href="{{ route('payments.index') }}" class="sidebar-link">
-                        <i class="bi bi-wallet2"></i>
+                    <a href="{{ route('payments.index') }}" class="sidebar-link" @if(request()->routeIs('payments.*')) aria-current="page" @endif>
+                        <i class="bi bi-wallet2" aria-hidden="true"></i>
                         <span>Data Pembayaran</span>
                     </a>
                 </li>
-
                 <li class="sidebar-item {{ request()->routeIs('rental-bookings.*') ? 'active' : '' }}">
-                    <a href="{{ route('rental-bookings.index') }}" class="sidebar-link">
-                        <i class="bi bi-calendar-check-fill"></i>
+                    <a href="{{ route('rental-bookings.index') }}" class="sidebar-link" @if(request()->routeIs('rental-bookings.*')) aria-current="page" @endif>
+                        <i class="bi bi-calendar-check-fill" aria-hidden="true"></i>
                         <span>Data Booking</span>
                     </a>
                 </li>
-
                 <li class="sidebar-item {{ request()->routeIs('reports.*') ? 'active' : '' }}">
-                    <a href="{{ route('reports.index') }}" class="sidebar-link">
-                        <i class="bi bi-file-earmark-bar-graph-fill"></i>
+                    <a href="{{ route('reports.index') }}" class="sidebar-link" @if(request()->routeIs('reports.*')) aria-current="page" @endif>
+                        <i class="bi bi-file-earmark-bar-graph-fill" aria-hidden="true"></i>
                         <span>Laporan</span>
                     </a>
                 </li>
 
+                <li class="sidebar-title">Koleksi &amp; Stok</li>
                 <li class="sidebar-item {{ request()->routeIs('items.*') ? 'active' : '' }}">
-                    <a href="{{ route('items.index') }}" class="sidebar-link">
-                        <i class="bi bi-bag-fill"></i>
+                    <a href="{{ route('items.index') }}" class="sidebar-link" @if(request()->routeIs('items.*')) aria-current="page" @endif>
+                        <i class="bi bi-bag-fill" aria-hidden="true"></i>
                         <span>Data Item</span>
                     </a>
                 </li>
-
-                <li class="sidebar-item {{ request()->routeIs('item-variants.*') ? 'active' : '' }}">
-                    <a href="{{ route('item-variants.index') }}" class="sidebar-link">
-                        <i class="bi bi-grid-3x3-gap-fill"></i>
+                <li class="sidebar-item {{ request()->routeIs('bundles.*') ? 'active' : '' }}">
+                    <a href="{{ route('bundles.index') }}" class="sidebar-link" @if(request()->routeIs('bundles.*')) aria-current="page" @endif>
+                        <i class="bi bi-box2-heart-fill" aria-hidden="true"></i>
+                        <span>Data Bundle</span>
+                    </a>
+                </li>
+                <li class="sidebar-item {{ request()->routeIs('item-variants.*') && !request()->routeIs('item-variants.stockHistory') ? 'active' : '' }}">
+                    <a href="{{ route('item-variants.index') }}" class="sidebar-link" @if(request()->routeIs('item-variants.*') && !request()->routeIs('item-variants.stockHistory')) aria-current="page" @endif>
+                        <i class="bi bi-grid-3x3-gap-fill" aria-hidden="true"></i>
                         <span>Item Variant</span>
                     </a>
                 </li>
-
                 <li class="sidebar-item {{ request()->routeIs('item-variants.stockHistory') ? 'active' : '' }}">
-                    <a href="{{ route('item-variants.stockHistory') }}" class="sidebar-link">
-                        <i class="bi bi-clock-history"></i>
+                    <a href="{{ route('item-variants.stockHistory') }}" class="sidebar-link" @if(request()->routeIs('item-variants.stockHistory')) aria-current="page" @endif>
+                        <i class="bi bi-clock-history" aria-hidden="true"></i>
                         <span>Histori Stok</span>
                     </a>
                 </li>
 
-                <li class="sidebar-item {{ request()->routeIs('bundles.*') ? 'active' : '' }}">
-                    <a href="{{ route('bundles.index') }}" class="sidebar-link">
-                        <i class="bi bi-box2-heart-fill"></i>
-                        <span>Data Bundle</span>
-                    </a>
-                </li>
-
+                <li class="sidebar-title">Pengaturan</li>
                 <li class="sidebar-item {{ request()->routeIs('recommendation-rules.*') ? 'active' : '' }}">
-                    <a href="{{ route('recommendation-rules.index') }}" class="sidebar-link">
-                        <i class="bi bi-diagram-3-fill"></i>
+                    <a href="{{ route('recommendation-rules.index') }}" class="sidebar-link" @if(request()->routeIs('recommendation-rules.*')) aria-current="page" @endif>
+                        <i class="bi bi-diagram-3-fill" aria-hidden="true"></i>
                         <span>Rule Rekomendasi</span>
                     </a>
                 </li>
-
                 <li class="sidebar-item {{ request()->routeIs('contact-settings.*') ? 'active' : '' }}">
-                    <a href="{{ route('contact-settings.index') }}" class="sidebar-link">
-                        <i class="bi bi-whatsapp"></i>
+                    <a href="{{ route('contact-settings.index') }}" class="sidebar-link" @if(request()->routeIs('contact-settings.*')) aria-current="page" @endif>
+                        <i class="bi bi-whatsapp" aria-hidden="true"></i>
                         <span>Contact Setting</span>
                     </a>
                 </li>
 
-                @if (Auth::user()->role && Auth::user()->role->role_name == 'admin')
+                @if (Auth::user()->role && Auth::user()->role->role_name === 'admin')
                     <li class="sidebar-title">Manajemen</li>
-
                     <li class="sidebar-item {{ request()->routeIs('categories.*') ? 'active' : '' }}">
-                        <a href="{{ route('categories.index') }}" class="sidebar-link">
-                            <i class="bi bi-tags-fill"></i>
+                        <a href="{{ route('categories.index') }}" class="sidebar-link" @if(request()->routeIs('categories.*')) aria-current="page" @endif>
+                            <i class="bi bi-tags-fill" aria-hidden="true"></i>
                             <span>Data Kategori</span>
                         </a>
                     </li>
-
                     <li class="sidebar-item {{ request()->routeIs('users.*') ? 'active' : '' }}">
-                        <a href="{{ route('users.index') }}" class="sidebar-link">
-                            <i class="bi bi-people-fill"></i>
+                        <a href="{{ route('users.index') }}" class="sidebar-link" @if(request()->routeIs('users.*')) aria-current="page" @endif>
+                            <i class="bi bi-people-fill" aria-hidden="true"></i>
                             <span>Data User</span>
                         </a>
                     </li>
-
                     <li class="sidebar-item {{ request()->routeIs('roles.*') ? 'active' : '' }}">
-                        <a href="{{ route('roles.index') }}" class="sidebar-link">
-                            <i class="bi bi-person-fill-gear"></i>
+                        <a href="{{ route('roles.index') }}" class="sidebar-link" @if(request()->routeIs('roles.*')) aria-current="page" @endif>
+                            <i class="bi bi-person-fill-gear" aria-hidden="true"></i>
                             <span>Data Role</span>
                         </a>
                     </li>
                 @endif
 
                 <li class="sidebar-title">Akun</li>
-
                 <li class="sidebar-item">
                     <form method="POST" action="{{ route('admin.logout') }}">
                         @csrf
-                        <button type="submit" class="sidebar-link border-0 bg-transparent w-100 text-start">
-                            <i class="bi bi-box-arrow-right"></i>
-                            <span>{{ __('Log Out') }}</span>
+                        <button type="submit" class="sidebar-link border-0 bg-transparent w-100">
+                            <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+                            <span>Keluar</span>
                         </button>
                     </form>
                 </li>
             </ul>
-        </div>
+        </nav>
     </div>
-</div>
+</aside>

@@ -136,7 +136,7 @@
                 <label class="form-label">Status</label>
                 <select name="is_active" class="form-select" required>
                     <option value="1" @selected((string) old('is_active', (int) ($bundle?->is_active ?? true)) === '1')>Aktif</option>
-                    <option value="0" @selected((string) old('is_active', (int) ($bundle?->is_active ?? true)) === '0')>Nonaktif</option>
+                    <option value="0" @selected((string) old('is_active', (int) ($bundle?->is_active ?? true)) === '0')>Tidak Aktif</option>
                 </select>
             </div>
             <div class="col-md-4">
