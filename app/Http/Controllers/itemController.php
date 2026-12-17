@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use App\Models\Item;
 use App\Support\AdminTable;
+use App\Support\ItemImage;
 use App\Support\ItemOptions;
 use App\Support\MakeupServiceOptions;
 use App\Support\RentalOptions;
@@ -328,6 +329,10 @@ class ItemController extends Controller
         $imageName = Str::uuid()->toString().'.'.$extension;
         $image->move($directory, $imageName);
 
+        if (! ItemImage::optimizeFile($directory.DIRECTORY_SEPARATOR.$imageName)) {
+            logger()->notice('Gambar item tersimpan tanpa derivative WebP.');
+        }
+
         return $imageName;
     }
 
@@ -337,9 +342,12 @@ class ItemController extends Controller
             return;
         }
 
-        File::delete(
-            public_path('img_item_upload/'.basename($imageName))
-        );
+        $imageName = basename($imageName);
+
+        File::delete([
+            public_path('img_item_upload/'.$imageName),
+            public_path('img_item_upload/'.ItemImage::optimizedFilename($imageName)),
+        ]);
     }
 
     private function formOptions(): array

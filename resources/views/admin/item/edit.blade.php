@@ -277,10 +277,12 @@
                             <div class="col-12 mb-4">
                                 <label class="form-label">Gambar Saat Ini</label>
                                 <div>
-                                    <img src="{{ asset('img_item_upload/' . $item->img) }}"
+                                    <img src="{{ $item->image_url }}"
                                          alt="{{ $item->name }}"
                                          width="120"
                                          style="border-radius: 12px; object-fit: cover;"
+                                         loading="lazy"
+                                         decoding="async"
                                          onerror="this.onerror=null;this.src='{{ asset('img_item_upload/default.jpg') }}';">
                                 </div>
                             </div>

@@ -50,10 +50,8 @@ $formatPrice = function ($value) {
 
 
 
-$imageUrl =
-    $item->img
-        ? asset('img_item_upload/'.$item->img)
-        : asset('img_item_upload/default.jpg');
+$imageUrl = $item->image_url;
+$imageSrcset = $item->image_srcset;
 
 
 
@@ -209,6 +207,8 @@ Keranjang
 
 
 <img src="{{ $imageUrl }}"
+@if($imageSrcset) srcset="{{ $imageSrcset }}" @endif
+sizes="(max-width: 991px) 92vw, 40vw"
 class="w-100 h-100 object-fit-cover"
 alt="{{ $item->name }}"
 onerror="this.src='{{ asset('img_item_upload/default.jpg') }}'">

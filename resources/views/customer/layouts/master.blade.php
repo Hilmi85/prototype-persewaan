@@ -6,13 +6,6 @@
 >
     <a class="qs-skip-link" href="#main-content">Lewati ke konten utama</a>
 
-    <div id="spinner" class="show w-100 vh-100 bg-white position-fixed top-0 start-0 d-flex align-items-center justify-content-center">
-        <div class="qs-loader text-center" role="status" aria-live="polite">
-            <span class="qs-loader-mark" aria-hidden="true">Q</span>
-            <span class="qs-loader-text">Menyiapkan halaman</span>
-        </div>
-    </div>
-
     @include('customer.layouts.__navbar')
 
     <main id="main-content" class="min-vh-content" tabindex="-1">
@@ -40,13 +33,7 @@
         </div>
     @endif
 
-    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.6.4/jquery.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="{{ asset('assets/customer/lib/easing/easing.min.js') }}"></script>
-    <script src="{{ asset('assets/customer/lib/waypoints/waypoints.min.js') }}"></script>
-    <script src="{{ asset('assets/customer/lib/lightbox/js/lightbox.min.js') }}"></script>
-    <script src="{{ asset('assets/customer/lib/owlcarousel/owl.carousel.min.js') }}"></script>
-    <script src="{{ asset('assets/customer/js/main.js') }}"></script>
+    <script defer src="{{ asset('assets/customer/js/main.min.js') }}?v={{ filemtime(public_path('assets/customer/js/main.min.js')) }}"></script>
 
     @yield('script')
 </body>

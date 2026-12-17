@@ -225,7 +225,7 @@
                                         $variant = $cartItem['variant'] ?? null;
                                         $quantity = max(1, (int) ($cartItem['quantity'] ?? 1));
                                         $maxQuantity = $cartItem['max_quantity'] ?? null;
-                                        $itemImage = $item->img ? asset('img_item_upload/' . $item->img) : asset('img_item_upload/default.jpg');
+                                        $itemImage = $item->image_url;
 
                                         $typeLabel = \App\Support\ItemOptions::label($item->item_type);
                                         $typeIcon = \App\Support\ItemOptions::icon($item->item_type);

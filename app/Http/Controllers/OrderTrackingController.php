@@ -93,13 +93,7 @@ class OrderTrackingController extends Controller
             return false;
         }
 
-        if ($input === $stored) {
-            return true;
-        }
-
-        return strlen($input) >= 8
-            && strlen($stored) >= 8
-            && substr($input, -8) === substr($stored, -8);
+        return hash_equals($stored, $input);
     }
 
     private function normalizePhone(string $phone): string
@@ -108,6 +102,8 @@ class OrderTrackingController extends Controller
 
         if (str_starts_with($digits, '62')) {
             $digits = '0'.substr($digits, 2);
+        } elseif (str_starts_with($digits, '8')) {
+            $digits = '0'.$digits;
         }
 
         return $digits;

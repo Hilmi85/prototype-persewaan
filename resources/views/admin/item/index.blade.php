@@ -125,11 +125,13 @@
                                 <tr>
                                     <td>{{ $items->firstItem() + $index }}</td>
                                     <td>
-                                        <img src="{{ asset('img_item_upload/' . ($item->img ?? 'default.jpg')) }}"
+                                        <img src="{{ $item->image_url }}"
                                              alt="{{ $item->name }}"
                                              width="60"
                                              height="60"
                                              style="object-fit: cover; border-radius: 10px;"
+                                             loading="lazy"
+                                             decoding="async"
                                              onerror="this.onerror=null;this.src='{{ asset('img_item_upload/default.jpg') }}';">
                                     </td>
                                     <td class="fw-semibold">{{ $item->name }}</td>

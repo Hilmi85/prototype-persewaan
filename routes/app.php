@@ -47,7 +47,9 @@ Route::get('/rias', [RiasController::class, 'index'])->name('rias.index');
 */
 
 Route::get('/rekomendasi', [RecommendationController::class, 'index'])->name('recommendation.index');
-Route::post('/rekomendasi', [RecommendationController::class, 'recommend'])->name('recommendation.process');
+Route::post('/rekomendasi', [RecommendationController::class, 'recommend'])
+    ->middleware('throttle:20,1')
+    ->name('recommendation.process');
 
 /*
 |--------------------------------------------------------------------------
@@ -77,9 +79,15 @@ Route::post('/checkout/keranjang', [CheckoutController::class, 'storeCartCheckou
 Route::get('/checkout/bundle/{bundle}', [CheckoutController::class, 'showBundleCheckout'])->name('checkout.bundle.show');
 Route::post('/checkout/bundle/{bundle}', [CheckoutController::class, 'storeBundleCheckout'])->name('checkout.bundle.store');
 
-Route::get('/checkout/success/{orderCode}', [CheckoutController::class, 'success'])->name('checkout.success');
-Route::get('/checkout/status/{orderCode}', [CheckoutController::class, 'paymentStatus'])->name('checkout.payment.status');
-Route::get('/checkout/receipt/{orderCode}', [CheckoutController::class, 'receipt'])->name('checkout.receipt');
+Route::get('/checkout/success/{orderCode}', [CheckoutController::class, 'success'])
+    ->middleware('throttle:30,1')
+    ->name('checkout.success');
+Route::get('/checkout/status/{orderCode}', [CheckoutController::class, 'paymentStatus'])
+    ->middleware('throttle:30,1')
+    ->name('checkout.payment.status');
+Route::get('/checkout/receipt/{orderCode}', [CheckoutController::class, 'receipt'])
+    ->middleware('throttle:30,1')
+    ->name('checkout.receipt');
 
 /*
 |--------------------------------------------------------------------------
@@ -88,7 +96,9 @@ Route::get('/checkout/receipt/{orderCode}', [CheckoutController::class, 'receipt
 */
 
 Route::get('/cek-pesanan', [OrderTrackingController::class, 'index'])->name('order.track.index');
-Route::post('/cek-pesanan', [OrderTrackingController::class, 'check'])->name('order.track.check');
+Route::post('/cek-pesanan', [OrderTrackingController::class, 'check'])
+    ->middleware('throttle:10,1')
+    ->name('order.track.check');
 
 /*
 |--------------------------------------------------------------------------

@@ -3,6 +3,15 @@
 
     const qs = (selector, root = document) => root.querySelector(selector);
     const qsa = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+    const getBootstrapInstance = (Component, element) => {
+        if (typeof Component !== "function") return null;
+
+        if (typeof Component.getOrCreateInstance === "function") {
+            return Component.getOrCreateInstance(element);
+        }
+
+        return Component.getInstance?.(element) || new Component(element);
+    };
 
     const QuinUI = {
         setTheme(themeName) {
@@ -37,7 +46,6 @@
     window.QuinUI = QuinUI;
 
     document.addEventListener("DOMContentLoaded", function () {
-        const spinner = qs("#spinner");
         const navbar = qs(".brand-navbar");
         const backToTop = qs(".back-to-top");
         const year = qs("#currentYear");
@@ -51,15 +59,6 @@
         if (year) {
             year.textContent = new Date().getFullYear();
         }
-
-        function hideSpinner() {
-            if (spinner) {
-                spinner.classList.remove("show");
-            }
-        }
-
-        window.addEventListener("load", hideSpinner);
-        setTimeout(hideSpinner, 700);
 
         function handleScrollState() {
             const isScrolled = window.scrollY > 24;
@@ -146,7 +145,7 @@
                 const navbarCollapse = qs("#navbarCollapse");
 
                 if (navbarCollapse && navbarCollapse.classList.contains("show") && window.bootstrap) {
-                    bootstrap.Collapse.getOrCreateInstance(navbarCollapse).hide();
+                    getBootstrapInstance(bootstrap.Collapse, navbarCollapse)?.hide();
                 }
             });
         });
@@ -244,90 +243,15 @@
         }
 
         if (window.bootstrap) {
-            qsa('[data-bs-toggle="tooltip"]').forEach((element) => {
-                bootstrap.Tooltip.getOrCreateInstance(element);
-            });
-
             qsa(".toast").forEach((toastElement) => {
                 if (toastElement.id === "sessionToast") {
-                    bootstrap.Toast.getOrCreateInstance(toastElement).show();
+                    getBootstrapInstance(bootstrap.Toast, toastElement)?.show();
                 }
             });
 
             if (sessionToast) {
-                bootstrap.Toast.getOrCreateInstance(sessionToast).show();
+                getBootstrapInstance(bootstrap.Toast, sessionToast)?.show();
             }
         }
     });
 })();
-
-
-(function ($) {
-    "use strict";
-
-    if (!$) return;
-
-    $(document).ready(function () {
-        if ($.fn.owlCarousel) {
-            $(".testimonial-carousel").owlCarousel({
-                autoplay: true,
-                smartSpeed: 1200,
-                center: false,
-                dots: true,
-                loop: true,
-                margin: 24,
-                nav: true,
-                navText: [
-                    '<i class="fa fa-arrow-left"></i>',
-                    '<i class="fa fa-arrow-right"></i>'
-                ],
-                responsiveClass: true,
-                responsive: {
-                    0: { items: 1 },
-                    576: { items: 1 },
-                    768: { items: 1 },
-                    992: { items: 2 },
-                    1200: { items: 2 }
-                }
-            });
-
-            $(".vegetable-carousel, .product-carousel, .catalog-carousel").owlCarousel({
-                autoplay: true,
-                smartSpeed: 1200,
-                center: false,
-                dots: true,
-                loop: true,
-                margin: 24,
-                nav: true,
-                navText: [
-                    '<i class="fa fa-arrow-left"></i>',
-                    '<i class="fa fa-arrow-right"></i>'
-                ],
-                responsiveClass: true,
-                responsive: {
-                    0: { items: 1 },
-                    576: { items: 1 },
-                    768: { items: 2 },
-                    992: { items: 3 },
-                    1200: { items: 4 }
-                }
-            });
-        }
-
-        let videoSrc = "";
-
-        $(".btn-play").on("click", function () {
-            videoSrc = $(this).data("src") || "";
-        });
-
-        $("#videoModal").on("shown.bs.modal", function () {
-            if (videoSrc) {
-                $("#video").attr("src", videoSrc + "?autoplay=1&modestbranding=1&showinfo=0");
-            }
-        });
-
-        $("#videoModal").on("hide.bs.modal", function () {
-            $("#video").attr("src", "");
-        });
-    });
-})(window.jQuery);

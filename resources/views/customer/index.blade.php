@@ -19,9 +19,15 @@
 
     $heroItem = $itemsPreview->first();
 
-    $heroImage = $heroItem && $heroItem->img
-        ? asset('img_item_upload/' . $heroItem->img)
-        : asset('img_item_upload/default.jpg');
+    $heroImage = $heroItem
+        ? $heroItem->image_url
+        : \App\Support\ItemImage::url(null);
+    $heroImageSrcset = $heroItem
+        ? $heroItem->image_srcset
+        : \App\Support\ItemImage::srcset(null);
+    $heroImageDimensions = $heroItem
+        ? $heroItem->image_dimensions
+        : \App\Support\ItemImage::dimensions(null);
 
     $whatsappUrl = optional($contact ?? null)->whatsapp_url;
     $whatsappNumber = optional($contact ?? null)->whatsapp_number;
@@ -30,10 +36,12 @@
         return 'Rp' . number_format((float) ($value ?? 0), 0, ',', '.');
     };
 
-    $safeImage = function ($image) {
-        return $image ? asset('img_item_upload/' . $image) : asset('img_item_upload/default.jpg');
-    };
+    $safeImage = fn ($image) => \App\Support\ItemImage::url($image);
 @endphp
+
+@push('preloads')
+    <link rel="preload" as="image" href="{{ $heroImage }}" @if($heroImageSrcset) imagesrcset="{{ $heroImageSrcset }}" imagesizes="(max-width: 991px) 92vw, 40vw" @endif fetchpriority="high">
+@endpush
 
 <section class="container-fluid customer-hero-home position-relative overflow-hidden">
     <div class="customer-hero-glow position-absolute top-0 start-0 w-100 h-100"></div>
@@ -41,7 +49,7 @@
     <div class="container position-relative">
         <div class="row g-5 align-items-center">
             <div class="col-lg-7">
-                <div class="qs-reveal">
+                <div>
                     <span class="badge badge-glass rounded-pill px-3 py-2 mb-4">
                         <span class="qs-live-dot me-2" aria-hidden="true"></span>
                         Persewaan pakaian & jasa rias di Jombang
@@ -87,11 +95,16 @@
             </div>
 
             <div class="col-lg-5">
-                <div class="qs-hero-showcase qs-reveal">
+                <div class="qs-hero-showcase">
                     <div class="qs-hero-image">
                         <img
                             src="{{ $heroImage }}"
+                            @if($heroImageSrcset) srcset="{{ $heroImageSrcset }}" sizes="(max-width: 991px) 92vw, 40vw" @endif
+                            width="{{ $heroImageDimensions['width'] }}"
+                            height="{{ $heroImageDimensions['height'] }}"
                             alt="{{ $heroItem->name ?? 'Koleksi Quin Salon' }}"
+                            loading="eager"
+                            fetchpriority="high"
                             onerror="this.onerror=null;this.src='{{ asset('img_item_upload/default.jpg') }}';"
                         >
                         <span class="qs-hero-image-label">
@@ -145,7 +158,7 @@
                                 <i class="fa fa-shirt"></i>
                             </div>
 
-                            <h5 class="fw-bold text-brand-dark mb-2">Pakaian</h5>
+                    <h3 class="h5 fw-bold text-brand-dark mb-2">Pakaian</h3>
 
                             <p class="text-soft small mb-4">
                                 Pilihan pakaian adat dan karnaval untuk wisuda,
@@ -168,7 +181,7 @@
                                 <i class="fa fa-crown"></i>
                             </div>
 
-                            <h5 class="fw-bold text-brand-dark mb-2">Aksesoris</h5>
+                    <h3 class="h5 fw-bold text-brand-dark mb-2">Aksesoris</h3>
 
                             <p class="text-soft small mb-4">
                                 Lengkapi tampilan dengan aksesoris pendukung agar hasil lebih serasi.
@@ -190,7 +203,7 @@
                                 <i class="fa fa-wand-magic-sparkles"></i>
                             </div>
 
-                            <h5 class="fw-bold text-brand-dark mb-2">Jasa Rias</h5>
+                    <h3 class="h5 fw-bold text-brand-dark mb-2">Jasa Rias</h3>
 
                             <p class="text-soft small mb-4">
                                 Layanan rias untuk membantu pelanggan tampil lebih rapi dan percaya diri.
@@ -212,7 +225,7 @@
                                 <i class="fa fa-gift"></i>
                             </div>
 
-                            <h5 class="fw-bold text-brand-dark mb-2">Rekomendasi</h5>
+                    <h3 class="h5 fw-bold text-brand-dark mb-2">Rekomendasi</h3>
 
                             <p class="text-soft small mb-4">
                                 Cari paket yang sesuai acara, adat, gender, kebutuhan rias, dan budget.
@@ -258,7 +271,7 @@
                                         </span>
 
                                         <div>
-                                            <h6 class="fw-bold text-brand-dark mb-1">Lokasi</h6>
+                                            <h3 class="h6 fw-bold text-brand-dark mb-1">Lokasi</h3>
                                             <p class="text-soft small mb-0">Jombang, Jawa Timur</p>
                                         </div>
                                     </div>
@@ -273,7 +286,7 @@
                                         </span>
 
                                         <div>
-                                            <h6 class="fw-bold text-brand-dark mb-1">Layanan</h6>
+                                            <h3 class="h6 fw-bold text-brand-dark mb-1">Layanan</h3>
                                             <p class="text-soft small mb-0">Pakaian, aksesoris, rias, dan paket</p>
                                         </div>
                                     </div>
@@ -308,7 +321,7 @@
                         <div class="d-flex gap-3 mb-4">
                             <span class="badge bg-brand rounded-pill align-self-start px-3 py-2">01</span>
                             <div>
-                                <h6 class="fw-bold text-brand-dark mb-1">Pilih Kebutuhan</h6>
+                                <h3 class="h6 fw-bold text-brand-dark mb-1">Pilih Kebutuhan</h3>
                                 <p class="text-soft mb-0">
                                     Buka katalog pakaian, aksesoris, jasa rias, atau gunakan rekomendasi paket.
                                 </p>
@@ -318,7 +331,7 @@
                         <div class="d-flex gap-3 mb-4">
                             <span class="badge bg-brand rounded-pill align-self-start px-3 py-2">02</span>
                             <div>
-                                <h6 class="fw-bold text-brand-dark mb-1">Lihat Detail</h6>
+                                <h3 class="h6 fw-bold text-brand-dark mb-1">Lihat Detail</h3>
                                 <p class="text-soft mb-0">
                                     Periksa deskripsi, harga, kategori, varian, dan informasi produk.
                                 </p>
@@ -328,7 +341,7 @@
                         <div class="d-flex gap-3 mb-4">
                             <span class="badge bg-brand rounded-pill align-self-start px-3 py-2">03</span>
                             <div>
-                                <h6 class="fw-bold text-brand-dark mb-1">Masukkan Keranjang</h6>
+                                <h3 class="h6 fw-bold text-brand-dark mb-1">Masukkan Keranjang</h3>
                                 <p class="text-soft mb-0">
                                     Pilih item yang dibutuhkan, lalu lanjutkan ke halaman keranjang.
                                 </p>
@@ -338,7 +351,7 @@
                         <div class="d-flex gap-3">
                             <span class="badge bg-brand rounded-pill align-self-start px-3 py-2">04</span>
                             <div>
-                                <h6 class="fw-bold text-brand-dark mb-1">Checkout dan Cek Status</h6>
+                                <h3 class="h6 fw-bold text-brand-dark mb-1">Checkout dan Cek Status</h3>
                                 <p class="text-soft mb-0">
                                     Isi data pemesanan, lakukan pembayaran, lalu cek status pesanan secara online.
                                 </p>
@@ -393,14 +406,21 @@
                         $activeVariants = $item->itemVariants ? $item->itemVariants->where('is_active', true) : collect();
                         $availableStock = $activeVariants->sum('available_stock');
                         $itemImage = $safeImage($item->img);
+                        $itemImageSrcset = $item->image_srcset;
+                        $itemImageDimensions = $item->image_dimensions;
                     @endphp
 
                     <div class="col-md-6 col-xl-4">
                         <div class="card catalog-card border-0 rounded-brand h-100 overflow-hidden qs-hover-lift">
                             <div class="ratio ratio-4x3 bg-cream-soft qs-hover-zoom">
                                 <img src="{{ $itemImage }}"
+                                     @if($itemImageSrcset) srcset="{{ $itemImageSrcset }}" sizes="(max-width: 767px) 92vw, (max-width: 1199px) 46vw, 31vw" @endif
+                                     width="{{ $itemImageDimensions['width'] }}"
+                                     height="{{ $itemImageDimensions['height'] }}"
                                      class="w-100 h-100 object-fit-cover"
                                      alt="{{ $item->name }}"
+                                     loading="lazy"
+                                     decoding="async"
                                      onerror="this.onerror=null;this.src='{{ asset('img_item_upload/default.jpg') }}';">
                             </div>
 
@@ -427,9 +447,9 @@
                                     @endif
                                 </div>
 
-                                <h5 class="catalog-title-compact fw-bold mb-2">
+                                <h3 class="h5 catalog-title-compact fw-bold mb-2">
                                     {{ $item->name }}
-                                </h5>
+                                </h3>
 
                                 <p class="catalog-desc-compact text-soft small mb-4">
                                     {{ \Illuminate\Support\Str::limit($item->description, 110) }}
@@ -458,7 +478,7 @@
                                         Detail
                                     </a>
 
-                                    <a href="{{ route('catalog') }}" class="btn btn-brand-outline rounded-pill px-3" data-bs-toggle="tooltip" title="Buka katalog">
+                                    <a href="{{ route('catalog') }}" class="btn btn-brand-outline rounded-pill px-3" title="Buka katalog" aria-label="Buka katalog">
                                         <i class="fa fa-arrow-right"></i>
                                     </a>
                                 </div>
@@ -474,7 +494,7 @@
                         <i class="fa fa-shirt"></i>
                     </div>
 
-                    <h4 class="fw-bold text-brand-dark mb-2">Koleksi belum tersedia</h4>
+                    <h3 class="h4 fw-bold text-brand-dark mb-2">Koleksi belum tersedia</h3>
 
                     <p class="text-soft mb-0">
                         Silakan tambahkan data pakaian aktif melalui halaman admin.
@@ -508,18 +528,18 @@
                             <div class="row g-3 mb-4">
                                 <div class="col-6">
                                     <div class="qs-glass rounded-brand p-3">
-                                        <h4 class="fw-bold text-white mb-1">
+                                        <h3 class="h4 fw-bold text-white mb-1">
                                             <span data-count-to="{{ max($totalBundles, 0) }}">0</span>+
-                                        </h4>
+                                        </h3>
                                         <small class="text-white-muted">Paket aktif</small>
                                     </div>
                                 </div>
 
                                 <div class="col-6">
                                     <div class="qs-glass rounded-brand p-3">
-                                        <h4 class="fw-bold text-white mb-1">
+                                        <h3 class="h4 fw-bold text-white mb-1">
                                             <span data-count-to="5">0</span>
-                                        </h4>
+                                        </h3>
                                         <small class="text-white-muted">Kriteria pilihan</small>
                                     </div>
                                 </div>
@@ -561,9 +581,9 @@
                             <div class="bundle-item-box mb-3">
                                 <div class="d-flex flex-column flex-md-row gap-3 justify-content-between align-items-md-center">
                                     <div>
-                                        <h5 class="fw-bold text-brand-dark mb-2">
+                                        <h4 class="h5 fw-bold text-brand-dark mb-2">
                                             {{ $bundle->bundle_name }}
-                                        </h5>
+                                        </h4>
 
                                         <p class="text-soft small mb-3">
                                             {{ \Illuminate\Support\Str::limit($bundle->description, 100) }}
@@ -604,9 +624,9 @@
                                         <i class="fa fa-gift"></i>
                                     </div>
 
-                                    <h4 class="fw-bold text-brand-dark mb-2">
+                                    <h3 class="h4 fw-bold text-brand-dark mb-2">
                                         Paket belum tersedia
-                                    </h4>
+                                    </h3>
 
                                     <p class="text-soft mb-0">
                                         Silakan tambahkan paket aktif melalui halaman admin.
@@ -646,7 +666,7 @@
                             <i class="fa fa-bolt"></i>
                         </span>
 
-                        <h5 class="fw-bold text-brand-dark mb-2">Cepat Dipahami</h5>
+                        <h3 class="h5 fw-bold text-brand-dark mb-2">Cepat Dipahami</h3>
 
                         <p class="text-soft small mb-0">
                             Navigasi lebih ringkas sehingga pelanggan mudah menemukan layanan utama.
@@ -662,7 +682,7 @@
                             <i class="fa fa-mobile-screen"></i>
                         </span>
 
-                        <h5 class="fw-bold text-brand-dark mb-2">Mobile Friendly</h5>
+                        <h3 class="h5 fw-bold text-brand-dark mb-2">Mobile Friendly</h3>
 
                         <p class="text-soft small mb-0">
                             Tampilan nyaman digunakan di layar ponsel dengan tombol aksi yang jelas.
@@ -678,7 +698,7 @@
                             <i class="fa fa-wand-magic-sparkles"></i>
                         </span>
 
-                        <h5 class="fw-bold text-brand-dark mb-2">Efek Modern</h5>
+                        <h3 class="h5 fw-bold text-brand-dark mb-2">Efek Modern</h3>
 
                         <p class="text-soft small mb-0">
                             Animasi ringan, hover card, counter, dan reveal membuat UI terasa lebih hidup.
@@ -694,7 +714,7 @@
                             <i class="fa fa-palette"></i>
                         </span>
 
-                        <h5 class="fw-bold text-brand-dark mb-2">Mudah Diubah</h5>
+                        <h3 class="h5 fw-bold text-brand-dark mb-2">Mudah Diubah</h3>
 
                         <p class="text-soft small mb-0">
                             Warna dan styling mengikuti fondasi global, jadi halaman lain mudah direvisi.

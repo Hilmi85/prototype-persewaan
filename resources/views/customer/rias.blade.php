@@ -8,7 +8,7 @@
     $displayTotal = isset($items) && method_exists($items, 'total') ? $items->total() : $itemsCollection->count();
     $hasActiveFilter = filled(request('keyword')) || filled(request('sort'));
     $formatPrice = fn ($value) => 'Rp' . number_format((float) ($value ?? 0), 0, ',', '.');
-    $safeImage = fn ($image) => $image ? asset('img_item_upload/' . $image) : asset('img_item_upload/default.jpg');
+    $safeImage = fn ($image) => \App\Support\ItemImage::url($image);
 @endphp
 
 <section class="container-fluid page-header customer-hero py-5 mb-5 position-relative overflow-hidden">
@@ -184,14 +184,18 @@
                     @php
                         $activeVariants = $item->itemVariants ? $item->itemVariants->where('is_active', true)->where('available_stock', '>', 0) : collect();
                         $hasVariant = $activeVariants->count() > 0;
+                        $itemImageSrcset = $item->image_srcset;
                     @endphp
 
                     <div class="col-md-6 col-xl-4">
                         <div class="card catalog-card border-0 rounded-brand h-100 overflow-hidden qs-hover-lift">
                             <div class="ratio ratio-4x3 bg-cream-soft qs-hover-zoom">
                                 <img src="{{ $safeImage($item->img) }}"
+                                     @if($itemImageSrcset) srcset="{{ $itemImageSrcset }}" sizes="(max-width: 767px) 92vw, (max-width: 1199px) 46vw, 31vw" @endif
                                      class="w-100 h-100 object-fit-cover"
                                      alt="{{ $item->name }}"
+                                     loading="lazy"
+                                     decoding="async"
                                      onerror="this.onerror=null;this.src='{{ asset('img_item_upload/default.jpg') }}';">
                             </div>
 

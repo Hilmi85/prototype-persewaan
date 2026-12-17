@@ -813,17 +813,9 @@
                                             ? ($variantRelation->itemVariant ?? null)
                                             : null;
 
-                                        $itemImage = (
-                                            $item
-                                            && !empty($item->img)
-                                        )
-                                            ? asset(
-                                                'img_item_upload/'
-                                                . $item->img
-                                            )
-                                            : asset(
-                                                'img_item_upload/default.jpg'
-                                            );
+                                        $itemImage = $item
+                                            ? $item->image_url
+                                            : \App\Support\ItemImage::url(null);
                                     @endphp
 
                                     <div class="bg-cream-soft border-cream rounded-brand p-3">

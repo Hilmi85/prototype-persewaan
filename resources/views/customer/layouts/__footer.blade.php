@@ -60,9 +60,18 @@
                     </a>
                 </div>
                 <div class="d-flex gap-2 mt-4">
-                    <a class="footer-social" href="#" aria-label="Instagram"><i class="fab fa-instagram"></i></a>
-                    <a class="footer-social" href="#" aria-label="TikTok"><i class="fab fa-tiktok"></i></a>
-                    <a class="footer-social" href="#" aria-label="Facebook"><i class="fab fa-facebook-f"></i></a>
+                    <a class="footer-social" href="#" aria-label="Instagram" title="Instagram">
+                        <i class="fab fa-instagram" aria-hidden="true"></i>
+                        <span class="visually-hidden">Instagram</span>
+                    </a>
+                    <a class="footer-social" href="#" aria-label="TikTok" title="TikTok">
+                        <i class="fab fa-tiktok" aria-hidden="true"></i>
+                        <span class="visually-hidden">TikTok</span>
+                    </a>
+                    <a class="footer-social" href="#" aria-label="Facebook" title="Facebook">
+                        <i class="fab fa-facebook-f" aria-hidden="true"></i>
+                        <span class="visually-hidden">Facebook</span>
+                    </a>
                 </div>
             </div>
         </div>

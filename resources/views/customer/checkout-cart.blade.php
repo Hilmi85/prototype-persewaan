@@ -728,7 +728,7 @@
                                             $item = $cartItem['item'];
                                             $variant = $cartItem['variant'] ?? null;
                                             $isService = (bool) ($cartItem['is_service'] ?? false);
-                                            $itemImage = $item->img ? asset('img_item_upload/' . $item->img) : asset('img_item_upload/default.jpg');
+                                            $itemImage = $item->image_url;
                                         @endphp
 
                                         <div class="bg-cream-soft border-cream rounded-brand p-3">

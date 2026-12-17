@@ -2,10 +2,11 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "build": "vite build",
-        "dev": "vite",
-        "serve": "php artisan serve",
-        "start": "concurrently \"npm run serve\" \"npm run dev\""
+        "build:customer-assets": "node scripts/build-customer-assets.mjs",
+        "build": "npm run build:customer-assets && vite build",
+        "dev": "npm run build:customer-assets && vite",
+        "serve": "php artisan serve --host=localhost",
+        "start": "npm run build:customer-assets && concurrently -k -n laravel,vite \"npm run serve\" \"vite\""
     },
     "devDependencies": {
         "@tailwindcss/forms": "^0.5.2",
@@ -13,9 +14,11 @@
         "alpinejs": "^3.4.2",
         "autoprefixer": "^10.4.2",
         "axios": "^1.7.4",
+        "bootstrap": "^5.3.9",
         "concurrently": "^9.2.1",
         "laravel-vite-plugin": "^1.2.0",
         "postcss": "^8.4.31",
+        "postcss-selector-parser": "^6.1.6",
         "tailwindcss": "^3.1.0",
         "vite": "^6.0.11"
     }

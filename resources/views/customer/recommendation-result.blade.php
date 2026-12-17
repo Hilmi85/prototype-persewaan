@@ -60,16 +60,9 @@
         ? ($firstBundleItem->item ?? null)
         : null;
 
-    $heroImage = (
-        $firstItem
-        && !empty($firstItem->img)
-    )
-        ? asset(
-            'img_item_upload/' . $firstItem->img
-        )
-        : asset(
-            'img_item_upload/default.jpg'
-        );
+    $heroImage = $firstItem
+        ? $firstItem->image_url
+        : \App\Support\ItemImage::url(null);
 
     $formatPrice = function ($value) {
         return 'Rp' . number_format(
@@ -741,17 +734,9 @@
                                                 $item?->item_type
                                             );
 
-                                            $itemImage = (
-                                                $item
-                                                && !empty($item->img)
-                                            )
-                                                ? asset(
-                                                    'img_item_upload/'
-                                                    . $item->img
-                                                )
-                                                : asset(
-                                                    'img_item_upload/default.jpg'
-                                                );
+                                            $itemImage = $item
+                                                ? $item->image_url
+                                                : \App\Support\ItemImage::url(null);
 
                                             $isRequired = is_null(
                                                 $bundleItem->is_required

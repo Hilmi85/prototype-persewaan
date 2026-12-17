@@ -7,7 +7,9 @@ use App\Models\RecommendationHistory;
 use App\Models\RecommendationRule;
 use App\Support\ItemOptions;
 use App\Support\RentalOptions;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -105,21 +107,8 @@ class RuleBasedRecommendationService
     }
 
     /**
-     * Satu-satunya mesin keputusan rekomendasi pada aplikasi.
-     *
-     * Masalah logic lama:
-     * - rule diurutkan hanya berdasarkan jumlah kondisi terisi;
-     * - rule budget dapat bersaing dengan rule bisnis spesifik;
-     * - stok tidak divalidasi ulang pada rentang tanggal ketika checkout;
-     * - fallback gagal apabila rule default atau isi Paket Custom belum siap.
-     *
-     * Implementasi ini memberi tier eksplisit:
-     * 1. kondisi acara/adat/gender/rias;
-     * 2. kondisi budget;
-     * 3. ELSE/Paket Custom.
-     *
-     * Rekomendasi melakukan pemeriksaan stok awal. Pemeriksaan tanggal,
-     * quantity, dan reservasi atomik merupakan tanggung jawab checkout.
+     * Urutan keputusan: rule spesifik, rule budget, lalu Paket Custom.
+     * Paket dengan item wajib yang stoknya kurang dilewati.
      */
     public function evaluateRecommendation(array $customerInput): array
     {
@@ -133,10 +122,21 @@ class RuleBasedRecommendationService
                     ->where('is_active', true),
             ])
             ->get()
+            ->map(function (RecommendationRule $rule): RecommendationRule {
+                $rule->setAttribute(
+                    'recommendation_conditions',
+                    $this->effectiveRuleConditions($rule)
+                );
+
+                return $rule;
+            })
             ->filter(fn (RecommendationRule $rule) => $this->ruleMatches($rule, $criteria))
             ->map(function (RecommendationRule $rule) use ($criteria): RecommendationRule {
-                $rule->setAttribute('recommendation_tier', $this->ruleTier($rule));
-                $rule->setAttribute('recommendation_specificity', $this->ruleSpecificity($rule));
+                $conditions = $rule->getAttribute('recommendation_conditions');
+                $rule->setAttribute(
+                    'recommendation_specificity',
+                    count(array_filter($conditions, fn ($value) => $value !== null && $value !== ''))
+                );
                 $rule->setAttribute(
                     'availability_summary',
                     $this->checkBundleAvailability($rule->bundle, $criteria)
@@ -145,17 +145,7 @@ class RuleBasedRecommendationService
                 return $rule;
             })
             ->sort(function (RecommendationRule $left, RecommendationRule $right): int {
-                return [
-                    (int) $left->getAttribute('recommendation_tier'),
-                    -(int) $left->getAttribute('recommendation_specificity'),
-                    (int) $left->priority,
-                    (int) $left->id,
-                ] <=> [
-                    (int) $right->getAttribute('recommendation_tier'),
-                    -(int) $right->getAttribute('recommendation_specificity'),
-                    (int) $right->priority,
-                    (int) $right->id,
-                ];
+                return $this->ruleRank($left) <=> $this->ruleRank($right);
             })
             ->values();
 
@@ -277,28 +267,35 @@ class RuleBasedRecommendationService
 
     public function recordHistory(array $result): ?RecommendationHistory
     {
-        if (! Schema::hasTable('recommendation_histories')) {
+        try {
+            if (! Schema::hasTable('recommendation_histories')) {
+                return null;
+            }
+
+            $selectedRule = $result['selectedRule'] ?? null;
+
+            return RecommendationHistory::create([
+                'user_id' => Auth::id(),
+                'session_id' => session()->getId(),
+                'recommendation_rule_id' => $selectedRule?->id,
+                'recommended_bundle_id' => $result['recommendedPackageId'] ?? null,
+                'matched_rule' => $result['matchedRule'] ?? null,
+                'status' => $result['status'] ?? 'unavailable',
+                'reason' => $result['reason'] ?? null,
+                'input_normalized' => $result['inputNormalized'] ?? [],
+                'rental_start' => null,
+                'rental_end' => null,
+                'quantity' => 1,
+                'event_location' => null,
+                'customer_notes' => null,
+            ]);
+        } catch (QueryException $exception) {
+            Log::warning('Riwayat rekomendasi gagal disimpan.', [
+                'exception' => $exception::class,
+            ]);
+
             return null;
         }
-
-        $criteria = $result['criteria'] ?? [];
-        $selectedRule = $result['selectedRule'] ?? null;
-
-        return RecommendationHistory::create([
-            'user_id' => Auth::id(),
-            'session_id' => session()->getId(),
-            'recommendation_rule_id' => $selectedRule?->id,
-            'recommended_bundle_id' => $result['recommendedPackageId'] ?? null,
-            'matched_rule' => $result['matchedRule'] ?? null,
-            'status' => $result['status'] ?? 'unavailable',
-            'reason' => $result['reason'] ?? null,
-            'input_normalized' => $result['inputNormalized'] ?? [],
-            'rental_start' => null,
-            'rental_end' => null,
-            'quantity' => 1,
-            'event_location' => null,
-            'customer_notes' => null,
-        ]);
     }
 
     public function buildRuleCode(array $ruleData, ?int $ignoreId = null): string
@@ -339,24 +336,19 @@ class RuleBasedRecommendationService
 
     private function ruleMatches(RecommendationRule $rule, array $criteria): bool
     {
-        foreach (self::CONDITION_FIELDS as $field) {
-            $ruleValue = $this->effectiveRuleValue($rule, $field);
+        $conditions = $rule->getAttribute('recommendation_conditions')
+            ?? $this->effectiveRuleConditions($rule);
 
+        foreach ($conditions as $field => $ruleValue) {
             if ($ruleValue === null || $ruleValue === '') {
                 continue;
             }
 
-            if ($field === 'butuh_rias') {
-                if (RentalOptions::canonicalBoolean($ruleValue, true)
-                    !== ($criteria[$field] ?? null)) {
-                    return false;
-                }
+            $inputValue = $criteria[$field] ?? null;
 
-                continue;
-            }
-
-            if (RentalOptions::key($this->canonicalRuleValue($field, $ruleValue))
-                !== RentalOptions::key($criteria[$field] ?? '')) {
+            if ($field === 'butuh_rias'
+                ? $ruleValue !== $inputValue
+                : RentalOptions::key($ruleValue) !== RentalOptions::key($inputValue)) {
                 return false;
             }
         }
@@ -364,67 +356,42 @@ class RuleBasedRecommendationService
         return true;
     }
 
-    private function canonicalRuleValue(string $field, mixed $value): mixed
+    private function effectiveRuleConditions(RecommendationRule $rule): array
     {
-        return match ($field) {
-            'jenis_acara' => RentalOptions::canonicalJenisAcara($value, true),
-            'kategori_adat' => RentalOptions::canonicalKategoriAdat($value, true),
-            'gender' => RentalOptions::canonicalGender($value, true),
-            'budget' => RentalOptions::canonicalBudget($value, true),
-            default => $value,
-        };
+        $event = RentalOptions::canonicalJenisAcara($rule->jenis_acara, true);
+
+        return [
+            'jenis_acara' => $event,
+            'kategori_adat' => RentalOptions::usesKategoriAdat($event)
+                ? RentalOptions::canonicalKategoriAdat($rule->kategori_adat, true)
+                : null,
+            'gender' => RentalOptions::usesGender($event)
+                ? RentalOptions::canonicalGender($rule->gender, true)
+                : null,
+            'butuh_rias' => RentalOptions::usesButuhRias($event)
+                ? RentalOptions::canonicalBoolean($rule->butuh_rias, true)
+                : null,
+            'budget' => RentalOptions::canonicalBudget($rule->budget, true),
+        ];
     }
 
-    private function ruleTier(RecommendationRule $rule): int
+    private function ruleRank(RecommendationRule $rule): array
     {
-        $hasSpecificCondition = collect(self::SPECIFIC_FIELDS)
-            ->contains(fn (string $field) => $this->effectiveRuleValue($rule, $field) !== null
-                && $this->effectiveRuleValue($rule, $field) !== '');
+        $conditions = $rule->getAttribute('recommendation_conditions') ?? [];
+        $specificCount = count(array_filter(
+            array_intersect_key($conditions, array_flip(self::SPECIFIC_FIELDS)),
+            fn ($value) => $value !== null && $value !== ''
+        ));
+        $tier = $specificCount > 0
+            ? 1
+            : (($conditions['budget'] ?? null) !== null ? 2 : 3);
 
-        if ($hasSpecificCondition) {
-            return 1;
-        }
-
-        if ($rule->budget !== null && $rule->budget !== '') {
-            return 2;
-        }
-
-        return 3;
-    }
-
-    private function ruleSpecificity(RecommendationRule $rule): int
-    {
-        return collect(self::CONDITION_FIELDS)
-            ->filter(fn (string $field) => $this->effectiveRuleValue($rule, $field) !== null
-                && $this->effectiveRuleValue($rule, $field) !== '')
-            ->count();
-    }
-
-    /**
-     * Kondisi tersimpan hanya efektif bila field tersebut memang dipakai
-     * oleh cabang pseudocode untuk jenis acara rule.
-     */
-    private function effectiveRuleValue(
-        RecommendationRule $rule,
-        string $field
-    ): mixed {
-        $jenisAcara = RentalOptions::canonicalJenisAcara(
-            $rule->jenis_acara,
-            true
-        );
-
-        return match ($field) {
-            'kategori_adat' => RentalOptions::usesKategoriAdat($jenisAcara)
-                ? $rule->kategori_adat
-                : null,
-            'gender' => RentalOptions::usesGender($jenisAcara)
-                ? $rule->gender
-                : null,
-            'butuh_rias' => RentalOptions::usesButuhRias($jenisAcara)
-                ? $rule->butuh_rias
-                : null,
-            default => $rule->getAttribute($field),
-        };
+        return [
+            $tier,
+            -(int) $rule->getAttribute('recommendation_specificity'),
+            (int) $rule->priority,
+            (int) $rule->id,
+        ];
     }
 
     private function checkBundleAvailability(?Bundle $bundle, array $criteria): array
@@ -548,27 +515,35 @@ class RuleBasedRecommendationService
             return 'Tidak ada paket aktif dengan stok yang tersedia.';
         }
 
-        if (! $rule || $status === 'custom_fallback') {
+        if (! $rule) {
+            return 'Tidak ada rule spesifik atau budget yang tersedia; sistem mengarahkan kebutuhan ke Paket Custom.';
+        }
+
+        $conditions = $rule->getAttribute('recommendation_conditions') ?? [];
+        $hasConditions = collect($conditions)
+            ->contains(fn ($value) => $value !== null && $value !== '');
+
+        if ($status === 'custom_fallback' && ! $hasConditions) {
             return 'Tidak ada rule spesifik atau budget yang tersedia; sistem mengarahkan kebutuhan ke Paket Custom.';
         }
 
         $parts = [];
 
-        if ($this->effectiveRuleValue($rule, 'jenis_acara')) {
+        if ($conditions['jenis_acara'] ?? null) {
             $parts[] = 'jenis acara '.$criteria['jenis_acara'];
         }
-        if ($this->effectiveRuleValue($rule, 'kategori_adat')) {
+        if ($conditions['kategori_adat'] ?? null) {
             $parts[] = 'adat '.$criteria['kategori_adat'];
         }
-        if ($this->effectiveRuleValue($rule, 'gender')) {
+        if ($conditions['gender'] ?? null) {
             $parts[] = 'gender '.$criteria['gender'];
         }
-        if ($this->effectiveRuleValue($rule, 'butuh_rias') !== null) {
+        if (($conditions['butuh_rias'] ?? null) !== null) {
             $parts[] = $criteria['butuh_rias']
                 ? 'membutuhkan rias'
                 : 'tidak membutuhkan rias';
         }
-        if ($this->effectiveRuleValue($rule, 'budget')) {
+        if ($conditions['budget'] ?? null) {
             $parts[] = 'budget '.$criteria['budget'];
         }
 

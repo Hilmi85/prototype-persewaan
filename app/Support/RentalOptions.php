@@ -211,7 +211,7 @@ final class RentalOptions
 
     public static function nullableText(mixed $value): ?string
     {
-        if ($value === null) {
+        if (! is_scalar($value)) {
             return null;
         }
 
@@ -222,6 +222,10 @@ final class RentalOptions
 
     public static function key(mixed $value): string
     {
+        if (! is_scalar($value)) {
+            return '';
+        }
+
         $value = Str::lower(trim((string) $value));
 
         return preg_replace('/\s+/u', ' ', $value) ?? $value;

@@ -171,17 +171,9 @@
                     || $availableVariants->isNotEmpty()
                 );
 
-            $itemImage = (
-                $item
-                && !empty($item->img)
-            )
-                ? asset(
-                    'img_item_upload/'
-                    . $item->img
-                )
-                : asset(
-                    'img_item_upload/default.jpg'
-                );
+            $itemImage = $item
+                ? $item->image_url
+                : \App\Support\ItemImage::url(null);
 
             $categoryName = '-';
 

@@ -21,3 +21,6 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+/PANDUAN-LOKAL.md
+/public/assets/customer/js/bootstrap.bundle.min.js
+/public/img_item_upload/*.800.optimized.webp
